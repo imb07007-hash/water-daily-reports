@@ -717,7 +717,7 @@ function makeShell(){
   if(event.target.closest('[data-ws-open-menu]')){showNav();return}
   if(event.target.closest('[data-ws-close-menu]')){closeNav();return}
   if(event.target.closest('[data-ws-command]')){openCommand();return}
-  if(event.target.closest('[data-ws-density]')){
+  if(event.target.closest('button[data-ws-density]')){
    body().dataset.wsDensity=body().dataset.wsDensity==='compact'?'comfortable':'compact';
    persistPreferences();return;
   }
