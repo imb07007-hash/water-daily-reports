@@ -254,7 +254,8 @@ function openArchive(station,date){
   if($('archiveFrom'))$('archiveFrom').value=date;
   if($('archiveTo'))$('archiveTo').value=date;
  }
- $('archiveSearch')?.click();
+ if(window.WSPlatformHost?.searchArchive)void window.WSPlatformHost.searchArchive();
+ else $('archiveSearch')?.click();
 }
 function handleClick(e){
  const preview=e.target.closest('[data-ws43-preview-id]');
