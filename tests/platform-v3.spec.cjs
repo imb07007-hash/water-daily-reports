@@ -11,6 +11,7 @@ async function cloud(page,role,options={}){
   const url=new URL(route.request().url());
   const path=url.pathname;
   if(path==='/rest/v1/reports'&&options.reports)return options.reports(route,url);
+  if(path==='/rest/v1/station_followups'&&options.followups)return options.followups(route,url);
   if(path==='/functions/v1/station-login')return ok(route,{access_token:'ws-v3-test',refresh_token:'ws-v3-refresh',expires_in:3600});
   if(path==='/auth/v1/user')return ok(route,{id:'test-user'});
   if(path==='/rest/v1/admin_users')return ok(route,['admin','superadmin'].includes(role)?[{user_id:'test-user',role}]:[]);
@@ -221,4 +222,53 @@ test('direct hash and browser history keep native archive mode and current works
  await expect(page).toHaveURL(/#ws\/archive\/yearly$/);
  await page.goBack();
  await expect(page.locator('[data-archive-mode="monthly"]')).toHaveAttribute('aria-selected','true');
+});
+
+test('station workbench keeps the same station in reports, archives and maintenance',async({page})=>{
+ await login(page,'superadmin',{reports:reportFixture()});
+ await page.locator('#wsStationHub [data-ws-hub-select="damad"]').click();
+ await expect(page.locator('#wsGlobalStationSelect')).toHaveValue('damad');
+ await expect(page.locator('#wsHubMetrics')).toContainText('الإنتاج المسجل');
+ await page.locator('[data-ws-hub-route="archive/daily"]').click();
+ await expect(page.locator('#archiveStation')).toHaveValue('damad');
+ await page.locator('#wsV3Nav [data-ws-to="reports"]').click();
+ await expect(page.locator('#stationSelect')).toHaveValue('damad');
+ await page.locator('#wsV3Nav [data-ws-to="maintenance/overview"]').first().click();
+ await expect(page.locator('#mw-station')).toHaveValue('damad');
+ await page.locator('[data-mw="tab"][data-tab="records"]').click();
+ await expect(page).toHaveURL(/#ws\/maintenance\/records$/);
+});
+test('station user saves a real scoped follow-up through the UI fixture',async({page})=>{
+ const records=[];
+ await login(page,'station',{followups:async(route,url)=>{
+  if(route.request().method()==='POST'){
+   const body=JSON.parse(route.request().postData());
+   expect(body.station_id).toBe('jizan');expect(body.kind).toBe('observation');
+   records.push({...body,id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',status:'open',created_at:new Date().toISOString()});
+   return route.fulfill({status:201,body:'',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
+  }
+  return ok(route,records);
+ }});
+ await page.locator('#wsV3Nav [data-ws-to="home"]').click();
+ await expect(page.locator('#wsGlobalStationSelect')).toBeDisabled();
+ await expect(page.locator('#wsHubStation option')).toHaveCount(1);
+ await page.locator('.ws-hub-add summary').click();
+ await page.locator('#wsHubForm input[name="title"]').fill('QA inspection note');
+ await page.locator('#wsHubForm textarea[name="description"]').fill('Scoped fixture only');
+ await page.locator('#wsHubForm button[type="submit"]').click();
+ await expect(page.locator('#wsHubRegisterList')).toContainText('QA inspection note');
+ await expect(page.locator('[data-ws-hub-record]')).toHaveCount(0);
+});
+test('superadmin closes a follow-up with a documented corrective action',async({page})=>{
+ const rec={id:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',station_id:'jizan',kind:'observation',title:'QA follow-up',description:'test only',priority:'normal',status:'open',created_at:new Date().toISOString()};
+ await login(page,'superadmin',{followups:async(route)=>{
+  if(route.request().method()==='PATCH'){Object.assign(rec,JSON.parse(route.request().postData()));return ok(route,[rec]);}
+  return ok(route,[rec]);
+ }});
+ await page.locator('[data-ws-hub-select="jizan"]').click();
+ await expect(page.locator('#wsHubRegisterList')).toContainText('QA follow-up');
+ page.once('dialog',d=>d.accept('QA documented action'));
+ await page.locator('[data-ws-hub-status="closed"]').click();
+ await expect(page.locator('#wsHubRegisterList')).toContainText('QA documented action');
+ await expect(page.locator('[data-ws-hub-status="closed"]')).toHaveCount(0);
 });
