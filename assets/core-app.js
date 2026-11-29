@@ -1133,6 +1133,9 @@ async function archiveShow(id,editable=false){
   if(!r||!r.data||!stations.some(x=>x.id===r.station_id))throw Error('ليس لديك صلاحية عرض التقرير.');
   if(editable&&!isSuperAdmin())throw Error('فقط السوبر أدمن يستطيع تعديل التقارير.');
   if(lookupGuard!==dailyLookupVersion)return;
+  // The report editor is a separate shell route. Navigate before closing the source modal,
+  // otherwise the shell's close observer returns to the home page (or leaves the dashboard open).
+  if(window.WSShellUI?.enabled&&!window.WSShellUI.navigate('reports'))return;
   preserveDraft();stationId=r.station_id;date=r.report_date;
   dailyLookupBusy=false;dailyLookupError=false;dailySelectedReport=r;
   archiveViewing=!editable;editingReportId=editable?r.id:null;archiveConfig=r.config_snapshot&&Array.isArray(r.config_snapshot.metrics)?r.config_snapshot:null;
@@ -2425,6 +2428,8 @@ window.addEventListener('keydown',event=>{
 // Read-only workspace bridge. Existing business rules remain inside this module.
 window.WSPlatformHost=Object.freeze({
  saveDraft:()=>{if(signedIn()&&currentRole!=='maintenance')preserveDraft();},
+ // Start a new scoped query directly: a disabled search button must not swallow navigation.
+ searchArchive:()=>{if(signedIn())return archiveSearch();},
  settingsHaveChanges:()=>!!(settingsEditing&&((settingsBackup&&JSON.stringify(stations)!==JSON.stringify(settingsBackup))||pendingInactiveIds.length)),
  trackReportPreview:r=>{
   if(!signedIn()||!r||!stations.some(st=>st.id===r.station_id)||currentRole==='maintenance')return;
