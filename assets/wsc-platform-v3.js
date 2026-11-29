@@ -266,6 +266,9 @@ function closePrevious(next){
  }
 }
 function canLeave(next){
+ if(next!==state.page&&section(state.page)==='maintenance'&&window.WSMaintenance?.isBusy?.()){
+  status('انتظر اكتمال استيراد الصيانة قبل الانتقال.',true);return false;
+ }
  if(state.page==='admin/stations'&&next!=='admin/stations'){
   const n=$('modalBackdrop');
   if(n&&!n.classList.contains('hidden')){
@@ -274,7 +277,7 @@ function canLeave(next){
   }
  }
  const editor=$('maintenanceModal')?.querySelector('[data-maintenance-bulk-overlay]');
- if(editor&&!['maintenance/overview','maintenance/daily','maintenance/assets','maintenance/records','maintenance/planned','maintenance/monthly','maintenance/import'].includes(next)){
+ if(editor&&next!==state.page){
   status('أغلق محرر الصيانة الجماعي أو احفظ التغييرات قبل الانتقال.',true);return false;
  }
  return true;
@@ -356,7 +359,10 @@ function navigate(route,options={}){
   setPage(route);
   openCurrent(route,previous!==''&&sameSection);
   if(previous!==route)restoreView(route);
+  const actual=section(route)==='maintenance'?'maintenance/'+window.WSMaintenance?.currentTab?.():route;
+  if(actual!==route&&allowed(actual)){route=actual;setPage(route)}
   if(options.history!=='none')navigateHash(route,options.history==='replace');
+  if(!options.skipContext)window.WSWorkspace?.onRoute?.(route);
   if(route==='home')loadHome();
   if(route==='admin/data')renderData();
   return true;
@@ -431,6 +437,7 @@ async function loadHome(){
  const root=$('wsV3Home');if(!root||state.page!=='home')return;
  root.innerHTML=homeMarkup();
  window.WSV42?.renderQuickPanel?.();
+ window.WSWorkspace?.mount?.(root);
  const today=dateSaudi(),all=host()?.stations?.()||[];
  const visible=host()?.role?.()==='station'?all.filter(s=>s.id===host()?.stationId?.()):all;
  try{
@@ -468,7 +475,7 @@ async function loadHome(){
    const last=row?'آخر تقرير: '+dateLabel(row.report_date):'لا توجد تقارير في أحدث النتائج';
    return '<div class="ws-v3-item"><span class="ws-v3-status '+(done?'ok':'warn')+'">'+(done?'تم الإرسال':'لم يرسل اليوم')+'</span>'+
     '<span class="ws-v3-item-details"><strong>'+esc(st.name)+'</strong><small>'+esc(last)+'</small></span>'+
-    '<button data-ws-archive-station="'+esc(st.id)+'" type="button">عرض</button></div>';
+    '<button data-ws-archive-station="'+esc(st.id)+'" type="button">عرض</button><button data-ws-station-hub="'+esc(st.id)+'" type="button" class="ws-hub-link">مساحة المحطة</button></div>';
   }).join(''):'<div class="ws-v3-loading">لا توجد محطات متاحة لهذا الحساب.</div>';
   $('wsV3RecentList').innerHTML=recentValid.length?recentValid.slice(0,8).map(r=>{
    const station=visible.find(s=>s.id===r.station_id)?.name||r.station_id;
@@ -613,7 +620,8 @@ document.addEventListener('click',event=>{
 });
 function focusChemicalEntry(){const node=$('chem-widget-editor');if(node)node.scrollIntoView({block:'start',behavior:'smooth'})}
 function launchArchiveFromHome(station,day){
- if(!navigate('archive/daily'))return;
+ window.WSWorkspace?.choose?.(station,false);
+ if(!navigate('archive/daily',{skipContext:true}))return;
  const st=$('archiveStation'),from=$('archiveFrom'),to=$('archiveTo');
  if(st&&station&&[...st.options].some(o=>o.value===station)){
   st.value=station;st.dispatchEvent(new Event('change',{bubbles:true}));
@@ -746,10 +754,7 @@ function makeShell(){
   if(monthLink&&state.page.startsWith('archive/')&&state.page!=='archive/monthly'){
    setPage('archive/monthly');navigateHash('archive/monthly',false);
   }
-  if(event.target.closest('[data-mw="tab"]')&&state.page.startsWith('maintenance/')){
-   const tab=event.target.closest('[data-mw="tab"]').dataset.tab;
-   if(paths['maintenance/'+tab]){setPage('maintenance/'+tab);navigateHash('maintenance/'+tab,false)}
-  }
+  // Maintenance emits the actual tab, including shortcuts and record drilldowns.
   if(event.target.closest('#chem-widget-goEditor')&&state.page.startsWith('chemicals/')){
    setPage('chemicals/entry');navigateHash('chemicals/entry',false);
   }
@@ -779,6 +784,11 @@ function makeShell(){
   maintainObserver.disconnect();
  });
  if(!$('maintenanceModal'))maintainObserver.observe(body(),{childList:true});
+ document.addEventListener('ws:maintenance-tab',event=>{
+  if(state.busy||!state.page.startsWith('maintenance/')||body().dataset.auth!=='ready')return;
+  const route='maintenance/'+event.detail?.tab;
+  if(allowed(route)&&state.page!==route){setPage(route);navigateHash(route,false)}
+ });
  const restoreRoute=()=>{
   if(body().dataset.auth!=='ready')return;
   const target=getHash()||primaryRoute();
@@ -820,7 +830,7 @@ function init(){
  observer.observe(body(),{attributes:true,attributeFilter:['data-auth']});
  if(body().dataset.auth==='ready')applyRole();
 }
-window.WSShellUI=Object.freeze({enabled:true,navigate,paths:Object.keys(paths)});
+window.WSShellUI=Object.freeze({enabled:true,navigate,paths:Object.keys(paths),currentRoute:()=>state.page,allowed});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
 else init();
 })();

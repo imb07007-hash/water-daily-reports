@@ -1135,7 +1135,8 @@ async function archiveShow(id,editable=false){
   if(lookupGuard!==dailyLookupVersion)return;
   // The report editor is a separate shell route. Navigate before closing the source modal,
   // otherwise the shell's close observer returns to the home page (or leaves the dashboard open).
-  if(window.WSShellUI?.enabled&&!window.WSShellUI.navigate('reports'))return;
+  if(window.WSShellUI?.enabled&&!window.WSShellUI.navigate('reports',{skipContext:true}))return;
+  window.WSWorkspace?.choose?.(r.station_id,false);
   preserveDraft();stationId=r.station_id;date=r.report_date;
   dailyLookupBusy=false;dailyLookupError=false;dailySelectedReport=r;
   archiveViewing=!editable;editingReportId=editable?r.id:null;archiveConfig=r.config_snapshot&&Array.isArray(r.config_snapshot.metrics)?r.config_snapshot:null;
@@ -1302,7 +1303,9 @@ async function logout(){
  sessionAssignedPasswords.clear();
  sessionStorage.removeItem(AUTH_KEY);
  stations=allowedStations();drafts={};receipts={};requestIds={};
- for(const m of ['archiveModal','dashboardModal','chemicalsModal','accountsModal','auditModal','passwordModal'])$(m).classList.add('hidden');
+ for(const m of ['archiveModal','dashboardModal','chemicalsModal','accountsModal','auditModal','passwordModal','modalBackdrop','fullscreenOverlay'])$(m)?.classList.add('hidden');
+ settingsEditing=false;settingsBackup=null;pendingInactiveIds=[];archiveViewing=false;archiveConfig=null;
+ window.WSWorkspace?.reset?.();
  chemicalPanel.reset();
  $('changeOwnPasswordBtn').classList.add('hidden');
  for(const id of ['selfPasswordOld','selfPasswordNew','selfPasswordConfirm'])$(id).value='';
@@ -2430,6 +2433,7 @@ window.WSPlatformHost=Object.freeze({
  saveDraft:()=>{if(signedIn()&&currentRole!=='maintenance')preserveDraft();},
  // Start a new scoped query directly: a disabled search button must not swallow navigation.
  searchArchive:()=>{if(signedIn())return archiveSearch();},
+ selectReportStation:id=>{if(!signedIn()||!cloudReady||!isAdmin()||cloudSubmitting||editingReportId||!stations.some(s=>s.id===id))return false;if(stationId!==id)goTo(id,date);return true;},
  settingsHaveChanges:()=>!!(settingsEditing&&((settingsBackup&&JSON.stringify(stations)!==JSON.stringify(settingsBackup))||pendingInactiveIds.length)),
  trackReportPreview:r=>{
   if(!signedIn()||!r||!stations.some(st=>st.id===r.station_id)||currentRole==='maintenance')return;

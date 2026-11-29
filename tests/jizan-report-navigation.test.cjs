@@ -8,7 +8,7 @@ const workflow=fs.readFileSync('assets/wsc-workflow-v43.js','utf8');
 test('authorized archive report opens report route before changing editor selection and closing source',()=>{
  const body=core.slice(core.indexOf('async function archiveShow('),core.indexOf('async function loadCloudStations('));
  const guard=body.indexOf("if(editable&&!isSuperAdmin())");
- const route=body.indexOf("window.WSShellUI.navigate('reports')");
+ const route=body.indexOf("window.WSShellUI.navigate('reports'");
  const selection=body.indexOf('stationId=r.station_id');
  const close=body.indexOf('archiveClose()');
  assert.ok(guard>=0&&route>guard&&selection>route&&close>selection);
