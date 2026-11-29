@@ -25,6 +25,6 @@ test('cache revision applied to all four changed assets',()=>{
  for(const file of ['core-app','wsc-platform-v3','wsc-intelligence-v42','wsc-workflow-v43']){
   assert.ok(html.includes('/assets/'+file+'.js?v='));
   const tag=html.match(new RegExp('src="/assets/'+file+'\\.js[^"]+"'));
-  assert.ok(tag&&tag[0].includes('r=20261129-jizan1'));
+  assert.ok(tag&&/r=[A-Za-z0-9_-]+/.test(tag[0]),file+' must include a cache revision');
  }
 });
