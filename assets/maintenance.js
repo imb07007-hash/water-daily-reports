@@ -148,9 +148,12 @@ function lock(){
 function setTabs(){root?.querySelectorAll('.mw-tab').forEach(b=>{const active=b.dataset.tab===M.tab;b.classList.toggle('active',active);b.setAttribute('aria-current',active?'page':'false')})}
 async function update(){
  if(!root||root.classList.contains('hidden'))return;
+ setTabs();
+ document.dispatchEvent(new CustomEvent('ws:maintenance-tab',{detail:{tab:M.tab}}));
  if(M.loading){M.pendingUpdate=true;return}
  const id=getId();if(!owns(id)){el('maintenanceBody').innerHTML=message('لا تتوفر صلاحية لهذه المحطة.',true);return}
  M.loading=true;setTabs();
+ const renderedTab=M.tab;
  const area=el('maintenanceBody');
  const softRefresh=M.lastRenderedTab===M.tab&&M.lastRenderedStation===id&&area.querySelector('.mw-card,.mw-month-overview');
  if(softRefresh){
@@ -166,7 +169,7 @@ async function update(){
   else if(M.tab==='daily')await window.WSMaintenanceDaily.renderDaily(area,id,toolbar());
   else if(M.tab==='monthly')await window.WSMaintenanceDaily.renderMonthly(area,id,toolbar());
   else renderImport(id);
-  M.lastRenderedTab=M.tab;M.lastRenderedStation=id;
+  M.lastRenderedTab=renderedTab;M.lastRenderedStation=id;
  }catch(err){area.innerHTML=toolbar()+message(err.message||'تعذر تحميل البيانات.',true)}
  finally{
   area.classList.remove('ws-v43-refreshing');area.setAttribute('aria-busy','false');
@@ -1118,7 +1121,8 @@ function init(){
  bodyObserver=new MutationObserver(()=>{if(!accessible())close()});
  bodyObserver.observe(document.body,{attributes:true,attributeFilter:['data-auth']});
  document.addEventListener('keydown',e=>{
- if(!root||root.classList.contains('hidden'))return;
+ if(!root||root.classList.contains('hidden')||e.defaultPrevented)return;
+ if(document.querySelector('#wsV3Command.open,[data-ws43-overlay],[data-maintenance-bulk-overlay],#passwordModal:not(.hidden)')||document.body.classList.contains('ws-v3-nav-open'))return;
  if(e.key==='Escape'){
   e.preventDefault();e.stopImmediatePropagation();close();return;
  }
@@ -1133,6 +1137,8 @@ function init(){
  }
 },true);
 }
-window.WSMaintenance={open,close,lock,refreshDashboard:dashboardMaintenance,refreshActive:update};
+window.WSMaintenance={open,close,lock,refreshDashboard:dashboardMaintenance,refreshActive:update,
+ currentTab:()=>M.tab,isBusy:()=>M.importing,
+ selectStation:id=>{if(!owns(id)||M.importing||isStation())return false;if(getId()===id)return true;M.stationId=id;M.page=0;M.assetPage=0;M.plannedPage=0;M.assetId='';M.assetName='';M.preview=null;void update();return true;}};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
