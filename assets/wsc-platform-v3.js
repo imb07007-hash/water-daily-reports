@@ -22,7 +22,7 @@ const paths={
  'maintenance/records':{label:'سجلات الصيانة',section:'maintenance',icon:'list'},
  'maintenance/planned':{label:'الجدول والدوريات',section:'maintenance',icon:'calendar'},
  'maintenance/monthly':{label:'تقرير الصيانة الشهري',section:'maintenance',icon:'file'},
- 'maintenance/import':{label:'استيراد صيانة Excel',section:'maintenance',icon:'upload',manager:true},
+ 'maintenance/import':{label:'استيراد صيانة Excel',section:'maintenance',icon:'upload'},
  'admin/stations':{label:'إعدادات المحطات',section:'admin',icon:'settings'},
  'admin/accounts':{label:'إدارة الحسابات',section:'admin',icon:'users',super:true},
  'admin/audit':{label:'سجل النشاط والمراجعة',section:'admin',icon:'history',super:true},
@@ -157,8 +157,8 @@ function restoreView(route){
 const isManager=()=>['admin','superadmin'].includes(host()?.role?.());
 const isSuper=()=>host()?.role?.()==='superadmin';
 const allowed=route=>{
- const p=paths[route],role=host()?.role?.();
- return !!(p&&host()?.signedIn?.()&&role!=='maintenance'&&
+ const p=Object.hasOwn(paths,route)?paths[route]:null,role=host()?.role?.();
+ return !!(p&&host()?.signedIn?.()&&['station','admin','superadmin'].includes(role)&&
   !(route==='chemicals/entry'&&role==='admin')&&(!p.manager||isManager())&&(!p.super||isSuper()));
 };
 const visibleGroups=()=>groups.filter(x=>allowed(x.route)).map(x=>({...x,children:(x.children||[]).filter(allowed)}));
@@ -263,6 +263,9 @@ function closePrevious(next){
  }
 }
 function canLeave(next){
+ if(next!==state.page&&window.WSMaintenance?.isBusy?.()&&section(state.page)==='maintenance'){
+  status('انتظر اكتمال عملية الصيانة قبل الانتقال.',true);return false;
+ }
  if(state.page==='admin/stations'&&next!=='admin/stations'){
   const n=$('modalBackdrop');
   if(n&&!n.classList.contains('hidden')){
@@ -271,13 +274,14 @@ function canLeave(next){
   }
  }
  const editor=$('maintenanceModal')?.querySelector('[data-maintenance-bulk-overlay]');
- if(editor&&!['maintenance/overview','maintenance/daily','maintenance/assets','maintenance/records','maintenance/planned','maintenance/monthly','maintenance/import'].includes(next)){
+ if(editor&&next!==state.page){
   status('أغلق محرر الصيانة الجماعي أو احفظ التغييرات قبل الانتقال.',true);return false;
  }
  return true;
 }
 function originalClick(id){
  const button=$(id);if(!button){status('الوظيفة المطلوبة غير متاحة في هذه النسخة.',true);return false}
+ if(button.disabled){status('الوظيفة غير متاحة حاليًا؛ تحقق من حالة البيانات أو الصلاحية.',true);return false}
  button.click();return true;
 }
 function openCurrent(route,sameSection){
@@ -309,16 +313,24 @@ function openCurrent(route,sameSection){
   if(!sameSection||$('chemicalsModal').classList.contains('hidden'))originalClick('chemicalsLink');
   if(route==='chemicals/entry'){
    if(host()?.role?.()==='admin'){status('يمكنك مراجعة مخزون المواد، لكن تعديل القراءات متاح للحساب المصرح له.',true);return}
-   setTimeout(()=>{
-    const btn=$('chem-widget-goEditor');
-    if(btn&&!btn.hidden){btn.click();$('chem-widget-editor')?.scrollIntoView({block:'start',behavior:'smooth'})}
-   },90);
+   // Observe the editor becoming available instead of assuming the API responds within 90 ms.
+   const editor=$('chem-widget-editor');
+   if(editor){
+    const focus=()=>{if(state.page!==route||body().dataset.auth!=='ready')return true;
+     if(editor.hidden)return false;
+     editor.scrollIntoView({block:'start',behavior:'smooth'});return true;};
+    if(!focus()){
+     const observer=new MutationObserver(()=>{if(focus())observer.disconnect()});
+     observer.observe(editor,{attributes:true,attributeFilter:['hidden']});
+     setTimeout(()=>observer.disconnect(),10000);
+    }
+   }
   }else if(sameSection){$('chem-widget-stats')?.scrollIntoView({block:'start'})}
   return;
  }
  if(sec==='maintenance'){
   const tab=route.split('/')[1];
-  if(window.WSMaintenance?.open)window.WSMaintenance.open(tab);
+  if(window.WSMaintenance?.open){window.WSMaintenance.open(tab);$(modalId)?.classList.add('ws-v3-docked');}
   else status('تعذر تحميل مساحة الصيانة. حدّث الصفحة.',true);
   return;
  }
@@ -327,7 +339,7 @@ function openCurrent(route,sameSection){
  if(route==='admin/audit'){originalClick('auditBtn');return}
 }
 function navigate(route,options={}){
- if(!allowed(route))return false;
+ if(!allowed(route)){status('هذا القسم غير متاح لصلاحية الحساب الحالية.',true);return false;}
  if(state.busy)return false;
  if(!canLeave(route))return false;
  const previous=state.page,sameSection=section(previous)===section(route);
@@ -346,6 +358,9 @@ function navigate(route,options={}){
   setPage(route);
   openCurrent(route,previous!==''&&sameSection);
   if(previous!==route)restoreView(route);
+  // The maintenance module can select a different valid tab; reflect the actual view.
+  const actual=section(route)==='maintenance'?'maintenance/'+window.WSMaintenance?.currentTab?.():route;
+  if(actual!==route&&allowed(actual)){route=actual;setPage(route)}
   if(options.history!=='none')navigateHash(route,options.history==='replace');
   if(route==='home')loadHome();
   if(route==='admin/data')renderData();
@@ -679,6 +694,7 @@ function makeShell(){
    event.preventDefault();event.stopPropagation();
    const target=$(control.dataset.wsOriginal);
    if(target&&!target.disabled)target.click();
+   else status('الوظيفة غير متاحة حاليًا؛ تحقق من حالة التقرير أو صلاحية الحساب.',true);
   });
  });
  const command=document.createElement('div');
@@ -728,14 +744,11 @@ function makeShell(){
   if(event.target===$('wsV3Command'))closeCommand();
   if(event.target.closest('[data-archive-mode]')&&state.page.startsWith('archive/')){
    const kind=event.target.closest('[data-archive-mode]').dataset.archiveMode;
-   if(paths['archive/'+kind]){setPage('archive/'+kind);navigateHash('archive/'+kind,false)}
+   if(allowed('archive/'+kind)&&state.page!=='archive/'+kind&&!state.busy){setPage('archive/'+kind);navigateHash('archive/'+kind,false)}
   }
-  if(event.target.closest('[data-mw="tab"]')&&state.page.startsWith('maintenance/')){
-   const tab=event.target.closest('[data-mw="tab"]').dataset.tab;
-   if(paths['maintenance/'+tab]){setPage('maintenance/'+tab);navigateHash('maintenance/'+tab,false)}
-  }
+  // Maintenance publishes its actual active tab, including internal shortcuts.
   if(event.target.closest('#chem-widget-goEditor')&&state.page.startsWith('chemicals/')){
-   setPage('chemicals/entry');navigateHash('chemicals/entry',false);
+   if(allowed('chemicals/entry')&&state.page!=='chemicals/entry'){setPage('chemicals/entry');navigateHash('chemicals/entry',false)}
   }
  });
  $('wsV3CommandInput').addEventListener('input',event=>drawCommand(event.target.value));
@@ -763,10 +776,20 @@ function makeShell(){
   maintainObserver.disconnect();
  });
  if(!$('maintenanceModal'))maintainObserver.observe(body(),{childList:true});
- window.addEventListener('popstate',()=>{
-  if(body().dataset.auth!=='ready')return;
-  navigate(getHash()||primaryRoute(),{history:'none'});
+ document.addEventListener('ws:maintenance-tab',event=>{
+  if(state.busy||!state.page.startsWith('maintenance/')||body().dataset.auth!=='ready')return;
+  const route='maintenance/'+event.detail?.tab;
+  if(allowed(route)&&state.page!==route){setPage(route);navigateHash(route,false)}
  });
+ const onHistory=()=>{
+  if(body().dataset.auth!=='ready')return;
+  const next=getHash()||primaryRoute();
+  if(next===state.page){navigateHash(next,true);return}
+  if(!navigate(next,{history:'none'})){navigateHash(state.page,true);return}
+  navigateHash(state.page,true);
+ };
+ window.addEventListener('popstate',onHistory);
+ window.addEventListener('hashchange',onHistory);
 }
 function applyRole(){
  const mode=body().dataset.auth;
@@ -799,7 +822,7 @@ function init(){
  observer.observe(body(),{attributes:true,attributeFilter:['data-auth']});
  if(body().dataset.auth==='ready')applyRole();
 }
-window.WSShellUI=Object.freeze({enabled:true,navigate,paths:Object.keys(paths)});
+window.WSShellUI=Object.freeze({enabled:true,navigate,paths:Object.keys(paths),allowed,currentRoute:()=>state.page});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
 else init();
 })();
