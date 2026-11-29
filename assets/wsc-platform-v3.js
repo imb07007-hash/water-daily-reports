@@ -140,7 +140,10 @@ function restoreView(route){
     input.value=value;dirty=true;
    }
   }
-  if(sec==='archive'&&dirty)$('archiveSearch')?.click();
+  if(sec==='archive'&&dirty){
+   if(window.WSPlatformHost?.searchArchive)void window.WSPlatformHost.searchArchive();
+   else $('archiveSearch')?.click();
+  }
   if(sec==='dashboard'&&dirty)$('dashboardRefresh')?.click();
  }
  if(sameRoute){
@@ -157,7 +160,7 @@ function restoreView(route){
 const isManager=()=>['admin','superadmin'].includes(host()?.role?.());
 const isSuper=()=>host()?.role?.()==='superadmin';
 const allowed=route=>{
- const p=paths[route],role=host()?.role?.();
+ const p=Object.hasOwn(paths,route)?paths[route]:null,role=host()?.role?.();
  return !!(p&&host()?.signedIn?.()&&role!=='maintenance'&&
   !(route==='chemicals/entry'&&role==='admin')&&(!p.manager||isManager())&&(!p.super||isSuper()));
 };
@@ -309,10 +312,17 @@ function openCurrent(route,sameSection){
   if(!sameSection||$('chemicalsModal').classList.contains('hidden'))originalClick('chemicalsLink');
   if(route==='chemicals/entry'){
    if(host()?.role?.()==='admin'){status('يمكنك مراجعة مخزون المواد، لكن تعديل القراءات متاح للحساب المصرح له.',true);return}
-   setTimeout(()=>{
-    const btn=$('chem-widget-goEditor');
-    if(btn&&!btn.hidden){btn.click();$('chem-widget-editor')?.scrollIntoView({block:'start',behavior:'smooth'})}
-   },90);
+   const editor=$('chem-widget-editor');
+   if(editor){
+    const focus=()=>{if(state.page!==route||body().dataset.auth!=='ready')return true;
+     if(editor.hidden)return false;
+     editor.scrollIntoView({block:'start',behavior:'smooth'});return true;};
+    if(!focus()){
+     const observer=new MutationObserver(()=>{if(focus())observer.disconnect()});
+     observer.observe(editor,{attributes:true,attributeFilter:['hidden']});
+     setTimeout(()=>observer.disconnect(),10000);
+    }
+   }
   }else if(sameSection){$('chem-widget-stats')?.scrollIntoView({block:'start'})}
   return;
  }
@@ -680,6 +690,7 @@ function makeShell(){
    event.preventDefault();event.stopPropagation();
    const target=$(control.dataset.wsOriginal);
    if(target&&!target.disabled)target.click();
+   else status('الوظيفة غير متاحة حاليًا؛ تحقق من حالة التقرير أو صلاحية الحساب.',true);
   });
  });
  const command=document.createElement('div');
@@ -706,7 +717,7 @@ function makeShell(){
   if(event.target.closest('[data-ws-open-menu]')){showNav();return}
   if(event.target.closest('[data-ws-close-menu]')){closeNav();return}
   if(event.target.closest('[data-ws-command]')){openCommand();return}
-  if(event.target.closest('[data-ws-density]')){
+  if(event.target.closest('button[data-ws-density]')){
    body().dataset.wsDensity=body().dataset.wsDensity==='compact'?'comfortable':'compact';
    persistPreferences();return;
   }
@@ -729,7 +740,11 @@ function makeShell(){
   if(event.target===$('wsV3Command'))closeCommand();
   if(event.target.closest('[data-archive-mode]')&&state.page.startsWith('archive/')){
    const kind=event.target.closest('[data-archive-mode]').dataset.archiveMode;
-   if(paths['archive/'+kind]){setPage('archive/'+kind);navigateHash('archive/'+kind,false)}
+   if(!state.busy&&allowed('archive/'+kind)&&state.page!=='archive/'+kind){setPage('archive/'+kind);navigateHash('archive/'+kind,false)}
+  }
+  const monthLink=event.target.closest('[data-archive-month]');
+  if(monthLink&&state.page.startsWith('archive/')&&state.page!=='archive/monthly'){
+   setPage('archive/monthly');navigateHash('archive/monthly',false);
   }
   if(event.target.closest('[data-mw="tab"]')&&state.page.startsWith('maintenance/')){
    const tab=event.target.closest('[data-mw="tab"]').dataset.tab;
@@ -764,10 +779,15 @@ function makeShell(){
   maintainObserver.disconnect();
  });
  if(!$('maintenanceModal'))maintainObserver.observe(body(),{childList:true});
- window.addEventListener('popstate',()=>{
+ const restoreRoute=()=>{
   if(body().dataset.auth!=='ready')return;
-  navigate(getHash()||primaryRoute(),{history:'none'});
- });
+  const target=getHash()||primaryRoute();
+  if(target===state.page){navigateHash(target,true);return}
+  if(!navigate(target,{history:'none'})){navigateHash(state.page,true);return}
+  navigateHash(state.page,true);
+ };
+ window.addEventListener('popstate',restoreRoute);
+ window.addEventListener('hashchange',restoreRoute);
 }
 function applyRole(){
  const mode=body().dataset.auth;
