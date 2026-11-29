@@ -6,9 +6,11 @@ const stations=[
 ];
 const ok=(route,data)=>route.fulfill({status:200,contentType:'application/json',
  headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(data)});
-async function cloud(page,role){
+async function cloud(page,role,options={}){
  await page.route(SB+'/**',async route=>{
-  const path=new URL(route.request().url()).pathname;
+  const url=new URL(route.request().url());
+  const path=url.pathname;
+  if(path==='/rest/v1/reports'&&options.reports)return options.reports(route,url);
   if(path==='/functions/v1/station-login')return ok(route,{access_token:'ws-v3-test',refresh_token:'ws-v3-refresh',expires_in:3600});
   if(path==='/auth/v1/user')return ok(route,{id:'test-user'});
   if(path==='/rest/v1/admin_users')return ok(route,['admin','superadmin'].includes(role)?[{user_id:'test-user',role}]:[]);
@@ -22,8 +24,8 @@ async function cloud(page,role){
   return ok(route,{});
  });
 }
-async function login(page,role='admin'){
- await cloud(page,role);
+async function login(page,role='admin',options={}){
+ await cloud(page,role,options);
  await page.goto('/');
  await page.locator('#loginUsername').fill('test-user');
  await page.locator('#loginPassword').fill('correct-password');
@@ -175,4 +177,48 @@ test('V4.1 restores archive filters and dashboard date when switching workspaces
  await expect(page.locator('#archiveStation')).toHaveValue('jizan');
  await expect(page.locator('#archiveFrom')).toHaveValue('2026-10-01');
  await expect(page.locator('#archiveTo')).toHaveValue('2026-10-31');
+});
+
+const jizanReportId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const damadReportId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+function reportFixture(){
+ const today=new Date().toISOString().slice(0,10);
+ const rows=stations.map((s,i)=>({id:i?damadReportId:jizanReportId,station_id:s.id,report_date:today,source:'public',created_at:today+'T05:00:00Z',effective_sent_at:today+'T05:00:00Z',data:{metrics:{production:i?456:123},groups:{},notes:{}},config_snapshot:s}));
+ return async(route,url)=>{
+  const p=url.searchParams;
+  const id=p.get('id'),station=p.get('station_id'),dates=p.getAll('report_date');
+  const scoped=rows.filter(r=>(!id||id==='eq.'+r.id)&&(!station||station==='eq.'+r.station_id)&&dates.every(d=>d.startsWith('eq.')?r.report_date===d.slice(3):d.startsWith('gte.')?r.report_date>=d.slice(4):d.startsWith('lte.')?r.report_date<=d.slice(4):true));
+  if(dates.some(x=>x.startsWith('gte.'))&&!station)await new Promise(resolve=>setTimeout(resolve,750));
+  return ok(route,scoped);
+ };
+}
+for(const mobile of [false,true]){
+ test('superadmin home opens Jizan archive and actual report despite a slow initial request '+(mobile?'mobile':'desktop'),async({page})=>{
+  if(mobile)await page.setViewportSize({width:390,height:844});
+  await login(page,'superadmin',{reports:reportFixture()});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.locator('#wsV3StationList [data-ws-archive-station="jizan"]').click();
+  await expect(page.locator('#archiveModal')).toBeVisible();
+  await expect(page.locator('#archiveStation')).toHaveValue('jizan');
+  await expect(page.locator('#archiveResults [data-archive-id="'+jizanReportId+'"]')).toBeVisible();
+  await page.waitForTimeout(900);
+  await expect(page.locator('#archiveResults [data-archive-id="'+damadReportId+'"]')).toHaveCount(0);
+  await page.locator('#archiveResults [data-archive-id="'+jizanReportId+'"]').click();
+  await expect(page).toHaveURL(/#ws\/reports$/);
+  await expect(page.locator('#archiveModal')).toBeHidden();
+  await expect(page.locator('#stationSelect')).toHaveValue('jizan');
+  await expect(page.locator('#reportSheet')).toBeVisible();
+  await expect(page.locator('#reportSheet')).toContainText('123');
+  expect(errors).toEqual([]);
+ });
+}
+test('direct hash and browser history keep native archive mode and current workspace consistent',async({page})=>{
+ await login(page,'superadmin');
+ await page.evaluate(()=>location.hash='ws/archive/monthly');
+ await expect(page.locator('#archiveModal')).toBeVisible();
+ await expect(page.locator('[data-archive-mode="monthly"]')).toHaveAttribute('aria-selected','true');
+ await page.locator('[data-archive-mode="yearly"]').click();
+ await expect(page).toHaveURL(/#ws\/archive\/yearly$/);
+ await page.goBack();
+ await expect(page.locator('[data-archive-mode="monthly"]')).toHaveAttribute('aria-selected','true');
 });
