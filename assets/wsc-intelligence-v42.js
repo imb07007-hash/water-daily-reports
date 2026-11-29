@@ -129,14 +129,16 @@
  }
  function openArchive(stationId,date){
   if(!accessible()||!(host()?.stations?.()||[]).some(s=>s.id===stationId))return;
-  window.WSShellUI?.navigate('archive/daily');
+  if(!window.WSShellUI?.navigate('archive/daily'))return;
   const select=$('archiveStation');
   if(select&&!select.disabled&&[...select.options].some(o=>o.value===stationId))select.value=stationId;
   if(/^\d{4}-\d{2}-\d{2}$/.test(date||'')){
    if($('archiveFrom'))$('archiveFrom').value=date;
    if($('archiveTo'))$('archiveTo').value=date;
   }
-  $('archiveSearch')?.click();closeCommand();
+  if(window.WSPlatformHost?.searchArchive)void window.WSPlatformHost.searchArchive();
+  else $('archiveSearch')?.click();
+  closeCommand();
  }
  function openAsset(item){
   if(!accessible()||!(host()?.stations?.()||[]).some(s=>s.id===item.stationId))return;
