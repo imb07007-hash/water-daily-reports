@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "منصة التشغيل والصيانة | حلول المياه",
+  "short_name": "حلول المياه",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/#ws/home",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f7fb",
+  "theme_color": "#0362AF",
+  "icons": [
+    {
+      "src": "/assets/wsc-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
