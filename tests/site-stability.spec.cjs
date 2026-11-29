@@ -50,10 +50,11 @@ test('superadmin navigation, browser back, native archive tabs and report button
  await expect(page.locator('#wsV3Notice')).toBeVisible();
 });
 test('restricted routes are not accessible by direct shell navigation',async({page})=>{
- for(const [role,denied] of [['station',['dashboard','admin/accounts','admin/audit','admin/data','maintenance/import']],['admin',['admin/accounts','admin/audit','chemicals/entry']]]){
+ for(const [role,denied] of [['station',['dashboard','admin/accounts','admin/audit','admin/data']],['admin',['admin/accounts','admin/audit','chemicals/entry']]]){
   await fixture(page,role);
   for(const route of denied){expect(await go(page,route),role+' '+route).toBe(false)}
   expect(await go(page,'archive/daily')).toBe(true);
+  expect(await go(page,'maintenance/import')).toBe(true);
   expect(await go(page,'constructor')).toBe(false);
   await page.unroute('**/assets/core-app.js*');
  }
