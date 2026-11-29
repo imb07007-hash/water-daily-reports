@@ -609,7 +609,8 @@ function launchArchiveFromHome(station,day){
   st.value=station;st.dispatchEvent(new Event('change',{bubbles:true}));
  }
  if(day&&/^\d{4}-\d{2}-\d{2}$/.test(day)){from.value=day;to.value=day;from.dispatchEvent(new Event('change',{bubbles:true}))}
- $('archiveSearch')?.click();
+ if(window.WSPlatformHost?.searchArchive)void window.WSPlatformHost.searchArchive();
+ else $('archiveSearch')?.click();
 }
 function openCommand(){
  if(body().dataset.auth!=='ready')return;
