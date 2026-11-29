@@ -5,7 +5,7 @@ async function fixture(page,role='superadmin',station='jizan'){
  await page.route('**/assets/core-app.js*',route=>route.fulfill({contentType:'application/javascript',body:`
   window.__qa={role:${JSON.stringify(role)},station:${JSON.stringify(station)},changes:false,clicks:0};
   const q=window.__qa,$=id=>document.getElementById(id);
-  window.WSMaintenanceHost={signedIn:()=>document.body.dataset.auth==='ready',role:()=>q.role,stationId:()=>q.station,
+  window.WSMaintenanceHost={signedIn:()=>['ready','maintenance'].includes(document.body.dataset.auth),role:()=>q.role,stationId:()=>q.station,
    stations:()=>[{id:q.station,name:'QA station'}],userId:()=> 'qa',logo:()=>'/assets/wsc-mark.svg',
    authedFetch:async()=>new Response('[]',{status:200,headers:{'content-type':'application/json','content-range':'*/0'}})};
   window.WSPlatformHost={saveDraft:()=>{},settingsHaveChanges:()=>q.changes,stationBlueprints:()=>[],reportReadOnly:()=>null};
@@ -19,7 +19,8 @@ async function fixture(page,role='superadmin',station='jizan'){
   $('saveBtn').addEventListener('click',()=>q.clicks++);
  `}));
  await page.goto('/');
- await page.evaluate(()=>{document.getElementById('loginScreen').classList.add('hidden');document.body.dataset.auth='ready'});
+ await page.evaluate(role=>{document.getElementById('loginScreen').classList.add('hidden');document.body.dataset.auth=role==='maintenance'?'maintenance':'ready';if(role==='maintenance')window.WSMaintenance.open('overview')},role);
+ if(role==='maintenance')return;
  await expect.poll(()=>page.evaluate(()=>window.WSShellUI.currentRoute())).toBe(role==='station'?'reports':'home');
 }
 const go=(page,route)=>page.evaluate(r=>window.WSShellUI.navigate(r),route);
@@ -83,4 +84,23 @@ test('chemical entry waits for editor and does not steal navigation after leavin
  await expect(page.locator('#chem-widget-editor')).toBeVisible();
  await go(page,'home');expect(await current(page)).toBe('home');
  await expect(page.locator('#chemicalsModal')).toBeHidden();
+});
+
+test('mobile viewport navigation opens and closes the sidebar',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await fixture(page,'station');
+ await page.locator('[data-ws-open-menu]').click();
+ await expect(page.locator('body')).toHaveClass(/ws-v3-nav-open/);
+ await page.locator('#wsV3Nav [data-ws-to="archive/daily"]').first().click();
+ await expect.poll(()=>current(page)).toBe('archive/daily');
+ await expect(page.locator('body')).not.toHaveClass(/ws-v3-nav-open/);
+ await expect(page.locator('#archiveModal')).toBeVisible();
+});
+test('maintenance-only account stays in dedicated maintenance workspace',async({page})=>{
+ await fixture(page,'maintenance');
+ await expect(page.locator('#maintenanceModal')).toBeVisible();
+ expect(await go(page,'reports')).toBe(false);
+ expect(await go(page,'admin/accounts')).toBe(false);
+ await page.locator('[data-mw="tab"][data-tab="records"]').click();
+ await expect.poll(()=>page.evaluate(()=>window.WSMaintenance.currentTab())).toBe('records');
 });
