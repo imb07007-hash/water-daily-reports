@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=v=>Number(v).toLocaleString('en-US',{maximumFractionDigits:2});
 const value=v=>v===null||v===undefined||String(v).trim()===''?null:(Number.isFinite(Number(v))?Number(v):null);
-const day=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const day=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};
 const shift=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
 const stamp=v=>v?new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn',{timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'}).format(new Date(v)):'—';
 const kinds={observation:'الملاحظات والإجراءات',incident:'الأعطال والتوقفات',permit:'متابعة تصاريح العمل',document:'مكتبة المراجع الفنية'};
@@ -47,6 +47,7 @@ function choose(id,apply=true){
  if(id&&!permitted(id)||!id&&!manager())return false;
  if(apply&&window.WSMaintenance?.isBusy?.()&&window.WSShellUI?.currentRoute?.().startsWith('maintenance/'))return false;
  if(apply&&document.querySelector('[data-maintenance-bulk-overlay]'))return false;
+ if(apply&&id&&manager()&&window.WSShellUI?.currentRoute?.()==='reports'&&!window.WSPlatformHost?.selectReportStation?.(id)){alert('أكمل تعديل التقرير الحالي أولًا.');return false;}
  selected=id;globalSelector();
  const select=$('wsHubStation');if(select)select.value=id;
  if(apply)onRoute(window.WSShellUI?.currentRoute?.()||'home');
