@@ -22,7 +22,7 @@ const paths={
  'maintenance/records':{label:'سجلات الصيانة',section:'maintenance',icon:'list'},
  'maintenance/planned':{label:'الجدول والدوريات',section:'maintenance',icon:'calendar'},
  'maintenance/monthly':{label:'تقرير الصيانة الشهري',section:'maintenance',icon:'file'},
- 'maintenance/import':{label:'استيراد صيانة Excel',section:'maintenance',icon:'upload',manager:true},
+ 'maintenance/import':{label:'استيراد صيانة Excel',section:'maintenance',icon:'upload'},
  'admin/stations':{label:'إعدادات المحطات',section:'admin',icon:'settings'},
  'admin/accounts':{label:'إدارة الحسابات',section:'admin',icon:'users',super:true},
  'admin/audit':{label:'سجل النشاط والمراجعة',section:'admin',icon:'history',super:true},
