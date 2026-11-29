@@ -1,0 +1,32 @@
+name: Cross-browser navigation regression
+on:
+  pull_request:
+    paths: ['assets/**', 'index.html', 'chemicals.html', 'tests/**', 'playwright.config.cjs', 'package.json', '.github/workflows/navigation-regression.yml']
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  navigation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Test real login, workspace routes, station home shortcuts and browser history against isolated fixtures
+        run: npx playwright test tests/platform-v3.spec.cjs --browser=${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: navigation-${{ matrix.browser }}
+          path: test-results/
+          if-no-files-found: ignore
