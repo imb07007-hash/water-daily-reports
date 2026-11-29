@@ -1,0 +1,44 @@
+/* WSC station workspace — existing print/report layout is not affected. */
+.ws-hub{margin:18px 0;padding:clamp(16px,2vw,26px);border:1px solid #d7e8f5;border-radius:20px;background:#fff;box-shadow:0 12px 35px #103e6410;direction:rtl;color:#163d59}
+.ws-hub-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:1px solid #e4eef6}
+.ws-hub-head h2{margin:5px 0;font-size:clamp(20px,2vw,26px);font-weight:900;color:#0362af}
+.ws-hub-head p,.ws-hub-register>p{margin:5px 0;color:#58768b;font-size:13px;line-height:1.8}
+.ws-hub-eyebrow{font-size:10px;letter-spacing:1.5px;font-weight:800;color:#87329a}
+.ws-hub label{display:grid;gap:5px;font-size:12px;font-weight:700}
+.ws-hub select,.ws-hub input,.ws-hub textarea,.ws-hub-global select{min-width:0;max-width:100%;border:1px solid #ccdeec;border-radius:9px;background:#f9fcff;padding:10px;color:#193d59;font:inherit;box-sizing:border-box}
+.ws-hub-head select{width:min(360px,45vw)}
+.ws-hub-global{display:grid;gap:2px;font-size:10px;color:#3d617c;min-width:0}
+.ws-hub-global select{width:clamp(95px,15vw,220px);padding:6px;font-size:11px;min-height:32px}
+.ws-hub-station-grid,.ws-hub-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.ws-hub-choose{padding-top:18px;font-size:13px}
+.ws-hub button{border:1px solid #cee0ef;border-radius:10px;background:#f5faff;color:#0362af;padding:10px 13px;cursor:pointer;font-family:inherit;font-weight:700;line-height:1.5}
+.ws-hub button:hover{background:#e7f4ff}.ws-hub button:disabled{opacity:.55;cursor:wait}
+.ws-hub button:focus-visible,.ws-hub a:focus-visible,.ws-hub select:focus-visible{outline:3px solid #50b4f2;outline-offset:2px}
+.ws-hub-station-grid button{text-align:right;background:linear-gradient(155deg,#fff,#f0f8ff);min-height:90px;font-size:13px;display:grid;gap:10px;align-content:center;box-shadow:0 3px 10px #153c5c08}
+.ws-hub-station-grid button span{font-size:11px;color:#58788c;font-weight:400}
+.ws-hub-active{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0 12px}
+.ws-hub-active strong{flex:1;font-size:16px}.ws-hub-active>span{font-size:11px;color:#58788c}
+.ws-hub-shortcuts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.ws-hub-metrics{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.ws-hub-kpi{padding:15px;background:#f5faff;border:1px solid #e1edf7;border-radius:13px;border-top:3px solid #50b4f2;display:grid;gap:7px;min-width:0}
+.ws-hub-kpi:nth-child(3n){border-top-color:#87329a}.ws-hub-kpi strong{font-size:clamp(17px,2vw,24px);color:#0362af;overflow-wrap:anywhere;line-height:1.4}
+.ws-hub-kpi small,.ws-hub-kpi span{font-size:11px;color:#577287}
+.ws-hub-alerts,.ws-hub-register{margin-top:16px;padding:15px;border:1px solid #e4edf5;border-radius:12px}
+.ws-hub-alerts h3,.ws-hub-register h3{margin:0 0 8px;font-size:16px;color:#145887}
+.ws-hub-alerts ul{margin:8px 0;padding-inline-start:20px;font-size:13px;line-height:1.9;color:#9c5614}
+.ws-hub-note{font-size:12px!important;line-height:1.75;color:#617b90}
+.ws-hub-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.ws-hub-tabs button[aria-selected="true"],.ws-hub .ws-hub-primary{background:#0362af;color:white;border-color:#0362af}
+.ws-hub-add{padding:12px;background:#f5faff;border-radius:10px;margin-bottom:12px}.ws-hub-add summary{font-weight:800;cursor:pointer;color:#0362af}
+.ws-hub-add form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding-top:12px}
+.ws-hub-wide{grid-column:1/-1}.ws-hub-add textarea{resize:vertical}
+.ws-hub-register-stats{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;font-size:12px;color:#486f8c}
+.ws-hub-register-stats span{padding:5px 9px;background:#edf6fc;border-radius:6px}
+.ws-hub-record{display:grid;gap:7px;border:1px solid #e2ecf5;border-radius:10px;padding:13px;margin:8px 0;overflow-wrap:anywhere}
+.ws-hub-record>div:first-child{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between}
+.ws-hub-record p{margin:0;white-space:pre-wrap;font-size:13px;line-height:1.7}
+.ws-hub-record small{font-size:11px;color:#58768b}.ws-hub-record a{color:#0362af;font-size:12px}.ws-hub-actions{display:flex;gap:7px}
+.ws-v3-item .ws-hub-link{color:#87329a;border-color:#e4d8ec;background:#fbf8fd}
+@media(max-width:800px){.ws-hub-station-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ws-hub-head{align-items:start;flex-direction:column}.ws-hub-head label,.ws-hub-head select{width:100%}.ws-hub-global select{width:105px}.ws-hub-global>span{display:none}.ws-hub-active strong{flex-basis:100%}}
+@media(max-width:480px){.ws-hub{padding:12px}.ws-hub-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.ws-hub-kpi{padding:9px}.ws-hub-station-grid{grid-template-columns:1fr}.ws-hub-add form{grid-template-columns:1fr}.ws-v3-item{flex-wrap:wrap}.ws-v3-item-details{min-width:120px}.ws-hub-global select{width:88px}.ws-hub-tabs button{font-size:11px;padding:8px}}
+@media print{.ws-hub,.ws-hub-global{display:none!important}}
