@@ -303,3 +303,39 @@ test('V5 station hub opens filtered records, previews stock and restores station
  await expect(page.locator('#mw-status')).toHaveValue('');
  await expect(page).toHaveURL(/#ws\/maintenance\/records\?station=jizan/);
 });
+
+test('V5 mobile long station breadcrumbs and archive header never overlap content',async({page})=>{
+ await page.setViewportSize({width:360,height:780});
+ await login(page,'superadmin');
+ await page.locator('[data-ws-hub-select="jizan"]').click();
+ await expect(page.locator('#wsHubMetrics [data-hub-detail="production"]')).toBeVisible();
+ await page.evaluate(()=>{
+  const station=document.querySelector('#wsGlobalStationSelect option[value="jizan"]');
+  if(station)station.textContent='وحدة تنقية المياه السطحية في سد وادي جيزان';
+  const crumb=document.querySelector('#wsV3Breadcrumb [aria-current="page"]');
+  if(crumb)crumb.textContent='وحدة تنقية المياه السطحية في سد وادي جيزان';
+ });
+ await page.locator('#wsHubMetrics [data-hub-detail="production"]').click();
+ await expect(page.locator('#archiveModal')).toBeVisible();
+ await expect(page.locator('#wsExcelArchiveLink')).toBeVisible();
+ await page.evaluate(()=>{
+  const crumb=document.querySelector('#wsV3Breadcrumb [data-ws-hub-back]');
+  if(crumb)crumb.textContent='وحدة تنقية المياه السطحية في سد وادي جيزان';
+ });
+ for(const width of [320,360,390,430,720]){
+  await page.setViewportSize({width,height:780});
+  const dims=await page.evaluate(()=>{
+   const rect=s=>document.querySelector(s).getBoundingClientRect();
+   const top=rect('.ws-v3-topbar'),title=rect('.ws-v3-title-area'),crumb=rect('#wsV3Breadcrumb'),head=rect('#archiveModal .modal-head'),actions=rect('.ws-v3-top-actions'),heading=rect('#archiveModal .modal-head h2'),excel=rect('#wsExcelArchiveLink');
+   return {top:top.bottom,titleTop:title.top,titleBottom:title.bottom,crumbBottom:crumb.bottom,headTop:head.top,headingHeight:heading.height,excelTop:excel.top,headingBottom:heading.bottom,actionsRight:actions.right,actionsLeft:actions.left,width:innerWidth,scrollWidth:document.documentElement.scrollWidth};
+  });
+  expect(dims.titleBottom).toBeLessThanOrEqual(dims.top+1);
+  expect(dims.crumbBottom).toBeLessThanOrEqual(dims.top+1);
+  expect(dims.headTop).toBeGreaterThanOrEqual(dims.top-1);
+  expect(dims.headingHeight).toBeLessThanOrEqual(48);
+  expect(dims.excelTop).toBeGreaterThanOrEqual(dims.headingBottom-1);
+  expect(dims.actionsRight).toBeLessThanOrEqual(width+1);
+  expect(dims.actionsLeft).toBeGreaterThanOrEqual(-1);
+  expect(dims.scrollWidth).toBeLessThanOrEqual(width+1);
+ }
+});
