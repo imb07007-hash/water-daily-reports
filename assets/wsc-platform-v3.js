@@ -179,7 +179,7 @@ const selectModalId=route=>{
 };
 const primaryRoute=()=>host()?.role?.()==='station'?'reports':'home';
 const getHash=()=>{
- const raw=location.hash.slice(1),match=raw.match(/^ws\/([a-z0-9/-]+)$/);
+ const raw=location.hash.slice(1).split('?')[0],match=raw.match(/^ws\/([a-z0-9/-]+)$/);
  return match&&allowed(match[1])?match[1]:'';
 };
 function navigateHash(route,replace){
@@ -217,6 +217,20 @@ function buildNav(){
  $('wsV3RoleSubtitle').textContent=host()?.role?.()==='station'?(host()?.stations?.().find(x=>x.id===host()?.stationId?.())?.name||'المحطة المخصصة'):'متابعة وتشغيل المحطات';
  $('wsV3AccountLabel').textContent=$('accountRole')?.textContent||'حسابي';
 }
+function refreshBreadcrumb(){
+ const node=$('wsV3Breadcrumb');if(!node)return;
+ const route=state.page||'home',group=groups.find(g=>g.children?.includes(route));
+ const station=window.WSWorkspace?.station?.(),st=host()?.stations?.().find(s=>s.id===station);
+ const d=window.WSWorkspace?.activeDetail?.();
+ const sep='<span aria-hidden="true">‹</span>',crumb=(label,attr)=>'<button type="button" '+attr+'>'+esc(label)+'</button>';
+ const parts=[];
+ if(route!=='home'||st)parts.push(crumb('الرئيسية','data-ws-to="home"'));else parts.push('<span aria-current="page">الرئيسية</span>');
+ if(st)parts.push(route==='home'?'<span aria-current="page">'+esc(st.name)+'</span>':crumb(st.name,'data-ws-hub-back'));
+ if(group&&group.route!==route)parts.push(crumb(group.name,'data-ws-to="'+group.route+'"'));
+ if(route!=='home')parts.push('<span'+(!d?' aria-current="page"':'')+'>'+esc(pageTitle(route))+'</span>');
+ if(d&&d.route===route){parts[parts.length-1]=crumb(pageTitle(route),'data-ws-to="'+route+'"');parts.push('<span aria-current="page">'+esc(d.title)+'</span>');}
+ node.setAttribute('role','navigation');node.setAttribute('aria-label','مسار التنقل');node.innerHTML=parts.join(sep);
+}
 function setPage(route){
  state.page=route;state.group=section(route);
  if(['archive','chemicals','maintenance','admin'].includes(section(route))){
@@ -228,7 +242,7 @@ function setPage(route){
  chemicals:'المواد الكيميائية',maintenance:'الصيانة',admin:'الإدارة'
  })[section(route)];
  $('wsV3PageTitle').textContent=title;
- $('wsV3Breadcrumb').textContent=groupTitle===title?groupTitle:(groupTitle+' / '+title);
+ refreshBreadcrumb();
  document.title=title+' | شركة حلول المياه';
  const send=$('wsV3ReportBar')?.querySelector('[data-ws-original="saveBtn"]');
  if(send)send.hidden=host()?.role?.()==='admin';
@@ -363,6 +377,7 @@ function navigate(route,options={}){
   if(actual!==route&&allowed(actual)){route=actual;setPage(route)}
   if(options.history!=='none')navigateHash(route,options.history==='replace');
   if(!options.skipContext)window.WSWorkspace?.onRoute?.(route);
+  if(options.restoreDetail)window.WSWorkspace?.restoreDetail?.(route);
   if(route==='home')loadHome();
   if(route==='admin/data')renderData();
   return true;
@@ -720,6 +735,7 @@ function makeShell(){
   if(event.target.closest('[data-ws-toggle-collapse]')){
    setCollapsed(!state.collapsed);persistPreferences();return;
   }
+  if(event.target.closest('[data-ws-hub-back]')){event.preventDefault();window.WSWorkspace?.returnHub?.();return;}
   const to=event.target.closest('[data-ws-to]');
   if(to){event.preventDefault();if(navigate(to.dataset.wsTo))closeCommand();return}
   if(event.target.closest('[data-ws-open-menu]')){showNav();return}
@@ -792,9 +808,9 @@ function makeShell(){
  const restoreRoute=()=>{
   if(body().dataset.auth!=='ready')return;
   const target=getHash()||primaryRoute();
-  if(target===state.page){navigateHash(target,true);return}
-  if(!navigate(target,{history:'none'})){navigateHash(state.page,true);return}
-  navigateHash(state.page,true);
+  if(target===state.page&&!location.hash.includes('?')){window.WSWorkspace?.onRoute?.(target);navigateHash(target,true);return}
+  if(!navigate(target,{history:'none',restoreDetail:true})){navigateHash(state.page,true);return}
+  if(!location.hash.includes('?'))navigateHash(state.page,true);
  };
  window.addEventListener('popstate',restoreRoute);
  window.addEventListener('hashchange',restoreRoute);
@@ -815,7 +831,7 @@ function applyRole(){
  state.role=host()?.role?.()||'';
  let route=getHash()||primaryRoute();
  if(!allowed(route))route=primaryRoute();
- navigate(route,{history:'replace'});
+ navigate(route,{history:location.hash.includes('?')?'none':'replace',restoreDetail:true});
 }
 function init(){
  if(state.booted)return;
@@ -830,7 +846,7 @@ function init(){
  observer.observe(body(),{attributes:true,attributeFilter:['data-auth']});
  if(body().dataset.auth==='ready')applyRole();
 }
-window.WSShellUI=Object.freeze({enabled:true,navigate,paths:Object.keys(paths),currentRoute:()=>state.page,allowed});
+window.WSShellUI=Object.freeze({enabled:true,navigate,paths:Object.keys(paths),currentRoute:()=>state.page,allowed,refreshBreadcrumb});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
 else init();
 })();

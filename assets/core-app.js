@@ -2214,7 +2214,7 @@ const chemicalPanel=(function(host){
 'use strict';
 
 const $=id=>document.getElementById('chem-widget-'+id);
-let user=null,role='',ownStation='',stations=[],records=[],filterStage='ALL',initialUid='';
+let user=null,role='',ownStation='',stations=[],records=[],filterStage='ALL',filterRisk='all',initialUid='',pendingFilter=null;
 const stages={PRE:'المعالجة الأولية',RO:'التناضح العكسي',POST:'المعالجة النهائية',CIP:'الغسيل الكيميائي',GENERAL:'غير محدد'};
 const esc=value=>String(value??'').replace(/[&<>"]/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]});
 const fixed=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
@@ -2263,6 +2263,7 @@ async function init(){
   $('account').textContent=role==='superadmin'?'حساب السوبر أدمن':role==='admin'?'حساب الإدارة':'حساب محطة';
   const options='<option value="ALL">جميع المحطات</option>'+stations.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.name)+'</option>').join('');
   $('stationFilter').innerHTML=role==='station'?options.replace('<option value="ALL">جميع المحطات</option>',''):options;
+ if(pendingFilter&&stations.some(s=>s.id===pendingFilter.station))$('stationFilter').value=pendingFilter.station;
   $('fStation').innerHTML=stations.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.name)+'</option>').join('');
   $('fStation').value=ownStation||stations[0]?.id||'';
   $('fDate').value=today();
@@ -2304,13 +2305,16 @@ function animateChemicalIn(root){
 }
 function render(shouldAnimate=true){
  const query=$('search').value.trim().toLowerCase(),station=$('stationFilter').value,sort=$('sort').value;
- const selected=records.filter(r=>(!station||station==='ALL'||r.station_id===station)&&(filterStage==='ALL'||r.stage===filterStage)&&(!query||(r.material+' '+(stations.find(s=>s.id===r.station_id)?.name||'')).toLowerCase().includes(query)));
- const allRecords=records,crit=allRecords.filter(x=>x.coverage_days!==null&&x.coverage_days<30);
+ const riskMatch=r=>filterRisk==='all'||(filterRisk==='stale'?ageDays(r.reading_date)>14:state(r.coverage_days)===filterRisk);
+ const scope=records.filter(r=>(!station||station==='ALL'||r.station_id===station)&&(filterStage==='ALL'||r.stage===filterStage)&&(!query||(r.material+' '+(stations.find(s=>s.id===r.station_id)?.name||'')).toLowerCase().includes(query)));
+ const selected=scope.filter(riskMatch);
+ const allRecords=scope,crit=allRecords.filter(x=>x.coverage_days!==null&&x.coverage_days<30);
  const warn=allRecords.filter(x=>x.coverage_days!==null&&x.coverage_days>=30&&x.coverage_days<=60);
  const good=allRecords.filter(x=>x.coverage_days!==null&&x.coverage_days>60);
  const stale=allRecords.filter(x=>ageDays(x.reading_date)>14);
  const st=[['محطات لها قراءات',new Set(allRecords.map(x=>x.station_id)).size,''],['مواد مراقبة',allRecords.length,''],['أقل من 30 يوم',crit.length,'critical'],['30–60 يومًا',warn.length,'warning'],['أكثر من 60 يومًا',good.length,'good'],['قراءات قديمة',stale.length,'warning']];
- $('stats').innerHTML=st.map(x=>'<div class="stat '+x[2]+'"><strong>'+fixed(x[1])+'</strong><small>'+esc(x[0])+'</small></div>').join('');
+ $('stats').innerHTML=st.map((x,i)=>{const risk=['all','all','critical','warning','good','stale'][i];return '<button type="button" class="stat '+x[2]+'" data-chem-risk="'+risk+'" aria-pressed="'+(filterRisk===risk)+'"><strong>'+fixed(x[1])+'</strong><small>'+esc(x[0])+'</small></button>'}).join('');
+ if($('riskFilter'))$('riskFilter').value=filterRisk;
  const groups=new Map();
  selected.forEach(r=>{if(!groups.has(r.station_id))groups.set(r.station_id,[]);groups.get(r.station_id).push(r)});
  let entries=Array.from(groups.entries());
@@ -2370,6 +2374,16 @@ async function save(e){
  $('feedback').textContent='تم حفظ القراءة في قاعدة البيانات';$('fQuantity').value='';$('fDays').value='';$('fNotes').value='';await load();
  }catch(err){$('feedback').textContent='تعذّر الحفظ: '+err.message}finally{btn.disabled=false}
 }
+function filter(station,risk='all'){
+ if(!host.signedIn()||!host.stations().some(s=>s.id===station)||(host.role()==='station'&&station!==host.station())||!['all','critical','warning','good','stale'].includes(risk))return false;
+ pendingFilter={station,risk};filterRisk=risk;filterStage='ALL';$('search').value='';
+ document.querySelectorAll('#chemRoot [data-stage]').forEach(b=>b.classList.toggle('active',b.dataset.stage==='ALL'));
+ if([...$('stationFilter').options].some(o=>o.value===station))$('stationFilter').value=station;
+ if($('riskFilter'))$('riskFilter').value=risk;
+ if(initialUid===host.uid())render(false);return true;
+}
+$('riskFilter').onchange=()=>{filterRisk=$('riskFilter').value;render(false)};
+$('stats').addEventListener('click',e=>{const b=e.target.closest('[data-chem-risk]');if(!b)return;filterRisk=b.dataset.chemRisk;render(false)});
 $('refresh').onclick=()=>load();
 $('goEditor').onclick=()=>$('editor').scrollIntoView({behavior:'smooth',block:'start'});
 $('chemForm').onsubmit=save;
@@ -2377,7 +2391,7 @@ $('search').oninput=()=>render(false);$('sort').onchange=()=>render(true);$('sta
 document.querySelectorAll('#chemRoot [data-stage]').forEach(el=>el.onclick=()=>{filterStage=el.dataset.stage;document.querySelectorAll('#chemRoot [data-stage]').forEach(b=>b.classList.toggle('active',b===el));render()});
 
 function reset(){
- initialUid='';user=null;role='';ownStation='';stations=[];records=[];filterStage='ALL';
+ initialUid='';user=null;role='';ownStation='';stations=[];records=[];filterStage='ALL';filterRisk='all';pendingFilter=null;if($('riskFilter'))$('riskFilter').value='all';
  $('plantGrid').innerHTML='<div class="empty">جارٍ تحميل بيانات المواد الكيميائية…</div>';
  $('stats').innerHTML='';
  $('search').value='';$('sort').value='risk';$('feedback').textContent='';
@@ -2393,7 +2407,7 @@ return {
    if(await init())initialUid=host.uid();
   }else await load();
  },
- reset
+ reset,filter
 };
 
 })({
@@ -2433,6 +2447,7 @@ window.WSPlatformHost=Object.freeze({
  saveDraft:()=>{if(signedIn()&&currentRole!=='maintenance')preserveDraft();},
  // Start a new scoped query directly: a disabled search button must not swallow navigation.
  searchArchive:()=>{if(signedIn())return archiveSearch();},
+ filterChemicals:(station,risk)=>chemicalPanel.filter(station,risk),
  selectReportStation:id=>{if(!signedIn()||!cloudReady||!isAdmin()||cloudSubmitting||editingReportId||!stations.some(s=>s.id===id))return false;if(stationId!==id)goTo(id,date);return true;},
  settingsHaveChanges:()=>!!(settingsEditing&&((settingsBackup&&JSON.stringify(stations)!==JSON.stringify(settingsBackup))||pendingInactiveIds.length)),
  trackReportPreview:r=>{

@@ -195,18 +195,18 @@ async function renderOverview(id){
  const m=monthRows[0]||{},all=historical[0]||{},n=(x,key)=>Number(x[key]||0);
  const monthTotal=n(m,'work_count'),done=n(m,'done_count'),remaining=Math.max(0,monthTotal-done);
  const historicTotal=n(all,'work_count'),historicDone=n(all,'done_count');
- const card=(label,value,subtitle,extra='')=>'<div class="mw-month-kpi '+extra+'"><small>'+h(label)+'</small>'+
-  '<strong>'+fmt(value)+'</strong>'+(subtitle?'<span>'+h(subtitle)+'</span>':'')+'</div>';
+ const card=(label,value,subtitle,extra='',status=null)=>'<'+(status===null?'div':'button type="button" data-mw-kpi="'+h(status)+'" data-mw-period="'+h(month)+'"')+' class="mw-month-kpi '+extra+'"><small>'+h(label)+'</small>'+
+  '<strong>'+fmt(value)+'</strong>'+(subtitle?'<span>'+h(subtitle)+'</span>':'')+(status===null?'</div>':'</button>');
  let html=toolbar()+
   '<section class="mw-month-overview" aria-label="لوحة الصيانة الشهرية">'+
   '<div class="mw-month-titlebar"><div><span class="mw-overline">MONTHLY MAINTENANCE</span>'+
   '<h3>صيانة الشهر الحالي</h3><p class="mw-muted">الملخص افتراضيًا للشهر المحدد فقط، ولا يشمل الأشهر السابقة.</p></div>'+
   '<label class="mw-month-picker">شهر الصيانة<input type="month" class="mw-input" id="mw-overview-month" value="'+h(month)+'"></label></div>'+
   '<div class="mw-month-kpis">'+
-  card('سجلات الصيانة للشهر',monthTotal,'PM + CM + SS','month-total')+
-  card('تم التنفيذ — DONE',done,'يشمل DONE WITH COMMENT','done')+
+  card('سجلات الصيانة للشهر',monthTotal,'PM + CM + SS','month-total','')+
+  card('تم التنفيذ — DONE',done,'يشمل DONE WITH COMMENT','done','DONE')+
   card('حالات أخرى غير DONE',remaining,'يشمل الحالات غير المؤكدة؛ وليس حكمًا بعدم التنفيذ','remaining')+
-  card('NOT DONE',n(m,'not_done_count'),'الحالة المحددة صراحة')+
+  card('NOT DONE',n(m,'not_done_count'),'الحالة المحددة صراحة','','NOT DONE')+
   '</div>'+
   '<div class="mw-yesterday-strip"><div><strong>صيانة أمس · '+h(day)+'</strong>'+
   '<span>أعمال بتاريخ التنفيذ أمس، بغض النظر عن شهر الجدول</span></div>'+
@@ -1137,7 +1137,12 @@ function init(){
  }
 },true);
 }
-window.WSMaintenance={open,close,lock,refreshDashboard:dashboardMaintenance,refreshActive:update,
+function filterRecords(id,period,status=''){
+ if(!owns(id)||M.importing||!/^\d{4}-\d{2}$/.test(period)||!['','DONE','NOT DONE','NEED CM'].includes(status))return false;
+ M.stationId=id;M.tab='records';M.period=period;M.status=status;M.type='';M.frequencyFilter='';M.assetId='';M.assetName='';M.focusRecordId='';M.page=0;M.search='';void update();return true;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-mw-kpi]');if(!b||!accessible())return;e.preventDefault();const id=getId();if(window.WSShellUI?.enabled&&document.body.dataset.auth==='ready'){window.WSWorkspace?.openDetail?.({station:id,route:'maintenance/records',title:'سجلات الصيانة',period:b.dataset.mwPeriod,status:b.dataset.mwKpi});}else filterRecords(id,b.dataset.mwPeriod,b.dataset.mwKpi);});
+window.WSMaintenance={open,close,lock,refreshDashboard:dashboardMaintenance,refreshActive:update,filterRecords,
  currentTab:()=>M.tab,isBusy:()=>M.importing,
  selectStation:id=>{if(!owns(id)||M.importing||isStation())return false;if(getId()===id)return true;M.stationId=id;M.page=0;M.assetPage=0;M.plannedPage=0;M.assetId='';M.assetName='';M.preview=null;void update();return true;}};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
