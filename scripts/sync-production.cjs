@@ -42,22 +42,30 @@ async function db(path,key,options={}){
  return out?JSON.parse(out):[];
 }
 async function main(){
+ const startedAt=new Date(),targetDate=core.plusDays(core.localDate(startedAt),-1);
+ const sourceOnly=process.argv.includes('--check-source');
+ const dryRun=process.argv.includes('--dry-run');
+ const requireComplete=process.argv.includes('--require-complete');
+ const key=process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY;
+ // Repeated schedules become a cheap read-only check once all six reports exist.
+ if(!sourceOnly&&!dryRun){
+  if(!key||key.length<25)throw Error('Protected Supabase key is missing: database writes blocked');
+  const existing=await db(`reports?select=station_id,report_date,imported_from&station_id=in.(${IDS.join(',')})&report_date=eq.${targetDate}`,key);
+  if(IDS.every(id=>existing.some(x=>x.station_id===id))){console.log('COMPLETE: all six station reports exist for '+targetDate+'; no source download or writes');return;}
+ }
  const buffer=await getWorkbook(),hash=core.fingerprint(buffer);
  const book=new ExcelJS.Workbook();
  await book.xlsx.load(buffer);
  const sheet=book.getWorksheet(core.REPORT_SHEET);
  if(!sheet)throw Error('Required worksheet not found');
- const parsed=core.parse(sheet);
+ const parsed=core.parse(sheet,startedAt);
  // Report date comes only from the scheduler's local date (yesterday in Riyadh).
  // The Excel header date is ignored completely.
  console.log(`Excel read-only check: date=${parsed.productionDate}, stations=${parsed.rows.length}, sha256=${hash.slice(0,12)}`);
- const sourceOnly=process.argv.includes('--check-source');
- const dryRun=process.argv.includes('--dry-run');
  if(sourceOnly){
   console.log('Source validation passed (GET only): no database access or writes');
   return;
  }
- const key=process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY;
  if(!key||key.length<25)throw Error('Protected Supabase key is missing: full validation cannot run, database writes blocked');
  const confRows=await db(`stations?select=id,active,config&id=in.(${IDS.join(',')})`,key);
  if(confRows.length!==IDS.length||confRows.some(x=>!x.active))throw Error('Station configuration invalid, no import');
@@ -78,13 +86,15 @@ async function main(){
  // on different dates. Check only whether this exact Excel FILE revision
  // has already been imported, independent of the measurement values.
  const previousRevisions=await db(
-  'reports?select=imported_from&imported_from=like.*'+hash.slice(0,16)+'*&limit=10',key
+  'reports?select=report_date,imported_from&imported_from=like.*'+hash.slice(0,16)+'*&limit=100',key
  );
- const sameFile=core.sourceRevisionAlreadyImported(hash,previousRevisions) ||
+ // A same-date partial import must be recoverable. Block a file only if it was used
+ // under a DIFFERENT report date, or its previous date cannot be established.
+ const sameFile=core.sourceRevisionAlreadyImported(hash,previousRevisions.filter(r=>r.report_date!==parsed.productionDate)) ||
    hash.startsWith(BOOTSTRAP_IMPORTED_SOURCE_SHA);
  if(sameFile){
   console.log('No import: this exact Excel file revision was imported previously or matches the protected 16 Nov bootstrap snapshot');
-  if(!dryRun)return;
+  if(!dryRun){if(requireComplete)throw Error('INCOMPLETE: source revision is stale and reports are missing for '+targetDate);return;}
  }
  const marker='sha256='+hash.slice(0,16);
  const exists=new Set(history.map(x=>`${x.station_id}:${x.report_date}`));
@@ -112,6 +122,8 @@ async function main(){
  const created=await db('reports?on_conflict=station_id,report_date',key,{method:'POST',body:inserts});
  const verify=await db(`reports?select=station_id,report_date,imported_from&station_id=in.(${IDS.join(',')})&report_date=eq.${parsed.productionDate}`,key);
  for(const row of inserts){if(!verify.some(x=>x.station_id===row.station_id))throw Error('DB verification failed: '+row.station_id);}
+ const missing=IDS.filter(id=>!verify.some(x=>x.station_id===id));
+ if(missing.length)throw Error('INCOMPLETE: missing stations after import: '+missing.join(', '));
  console.log(`Successfully added ${created.length} reports, verified ${verify.length}, date ${parsed.productionDate}`);
 }
 if(require.main===module){main().catch(e=>{console.error('SYNC ERROR:',e.message);process.exitCode=1;});}
