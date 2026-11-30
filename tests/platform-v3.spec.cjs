@@ -272,3 +272,34 @@ test('superadmin closes a follow-up with a documented corrective action',async({
  await expect(page.locator('#wsHubRegisterList')).toContainText('QA documented action');
  await expect(page.locator('[data-ws-hub-status="closed"]')).toHaveCount(0);
 });
+
+
+test('V5 station hub opens filtered records, previews stock and restores station context',async({page})=>{
+ await login(page,'admin');
+ await page.route(SB+'/rest/v1/chemical_inventory?**',route=>ok(route,[
+ {id:'1',station_id:'jizan',material:'PAC',stage:'PRE',coverage_days:12,reading_date:'2026-11-29',quantity:1,unit:'طن'},
+ {id:'2',station_id:'jizan',material:'Polymer',stage:'PRE',coverage_days:65,reading_date:'2026-11-29',quantity:5,unit:'طن'},
+ {id:'3',station_id:'damad',material:'Other station',stage:'PRE',coverage_days:2,reading_date:'2026-11-29',quantity:2,unit:'طن'}
+ ].filter(r=>!new URL(route.request().url()).searchParams.get('station_id')||new URL(route.request().url()).searchParams.get('station_id')==='eq.'+r.station_id)));
+ await page.route(SB+'/rest/v1/maintenance_monthly_summary?**',route=>ok(route,[{work_count:61,done_count:60,not_done_count:1,needs_cm_count:0}]));
+ await page.locator('[data-ws-hub-select="jizan"]').click();
+ await expect(page.locator('[data-hub-detail="low"]')).toBeVisible();
+ await page.locator('[data-hub-preview="low"]').click();
+ await expect(page.locator('.ws-hub-preview')).toContainText('PAC');
+ await expect(page.locator('.ws-hub-preview')).not.toContainText('Polymer');
+ await page.locator('[data-preview-close]').click();
+ await page.locator('[data-hub-detail="low"]').click();
+ await expect(page.locator('#chemicalsModal')).toBeVisible();
+ await expect(page.locator('#chem-widget-stationFilter')).toHaveValue('jizan');
+ await expect(page.locator('#chem-widget-riskFilter')).toHaveValue('critical');
+ await expect(page.locator('#chem-widget-plantGrid')).toContainText('PAC');
+ await expect(page.locator('#chem-widget-plantGrid')).not.toContainText('Polymer');
+ await expect(page.locator('#wsV3Breadcrumb')).toContainText('المخزون المنخفض');
+ await page.locator('[data-ws-hub-back]').click();
+ await expect(page.locator('#wsHubStation')).toHaveValue('jizan');
+ await page.locator('[data-hub-detail="maintenance"]').click();
+ await expect(page.locator('#mw-station')).toHaveValue('jizan');
+ await expect(page.locator('#mw-period')).toHaveValue(/^\d{4}-\d{2}$/);
+ await expect(page.locator('#mw-status')).toHaveValue('');
+ await expect(page).toHaveURL(/#ws\/maintenance\/records\?station=jizan/);
+});

@@ -65,7 +65,8 @@ function selectField(id,station,allValue=''){
 function onRoute(route){
  if(!ready())return;
  syncOwner();globalSelector();
- activeDetail=null;window.WSShellUI?.refreshBreadcrumb?.();
+ const prior=activeDetail;activeDetail=null;window.WSShellUI?.refreshBreadcrumb?.();
+ if(prior?.route==='chemicals/overview'&&route.startsWith('chemicals/')&&selected)window.WSPlatformHost?.filterChemicals?.(selected,'all');
  scopeObserver?.disconnect();scopeObserver=null;
  if(route==='home'){renderHub();return;}
  if(route==='reports'&&selected&&manager())window.WSPlatformHost?.selectReportStation?.(selected);
@@ -141,7 +142,7 @@ async function loadMetrics(id,ticket){
   const lp=value(latest?.data?.metrics?.production);
   const missing=Array.from({length:30},(_,i)=>shift(from,i)).filter(d=>!unique.has(d));
   details.set('reports',{title:'التزام التقارير',route:'archive/daily',station:id,from,to:yesterday,items:days,missing});
-  details.set('production',{title:'الإنتاج المسجل',route:'archive/daily',station:id,from,to:yesterday,items:days.filter(r=>value(r.data?.metrics?.production)!==null)});
+  details.set('production',{title:'الإنتاج المسجل',route:'archive/daily',station:id,from,to:yesterday,metric:'production',items:days.filter(r=>value(r.data?.metrics?.production)!==null)});
   if(latest)details.set('latest',{title:'آخر إنتاج',route:'archive/daily',station:id,from:latest.report_date,to:latest.report_date,items:[latest]});
   metricCards.push(card('التزام التقارير — 30 يومًا',days.length+' / 30','أيام مكتملة حتى أمس','reports'));
   metricCards.push(card('الإنتاج المسجل — 30 يومًا',prod.length?number(prod.reduce((a,b)=>a+b,0))+' م³':'—',prod.length+' يومًا بقياس متوفر','production'));
@@ -171,7 +172,7 @@ async function loadMetrics(id,ticket){
  $('wsHubAlerts').innerHTML=(alerts.length?'<ul>'+alerts.map(a=>'<li>'+(typeof a==='string'?esc(a):'<button type="button" class="ws-hub-alert-link" data-hub-detail="'+esc(a.key)+'">'+esc(a.text)+' ←</button>')+'</li>').join('')+'</ul>':'<p>'+esc(valid.some(x=>x===null)?'البيانات غير مكتملة، لا يمكن تأكيد خلو المحطة من التنبيهات.':'لا توجد تنبيهات وفق القراءات المتاحة.')+'</p>')+notes.map(n=>'<p class="ws-hub-note">'+esc(n)+'</p>').join('')+'<p class="ws-hub-note">تنبيهات مبنية على البيانات المسجلة؛ ليست إنذارًا لحظيًا أو بديلًا عن نظام السلامة.</p>';
  $('wsHubConnection').textContent=valid.every(x=>x!==null)?'تم التحديث '+stamp(new Date()):'تحديث جزئي — تحقق من الاتصال';
 }
-function detailUrl(d){const q=new URLSearchParams({station:d.station});for(const k of ['from','to','period','status','risk'])if(d[k])q.set(k,d[k]);return location.pathname+location.search+'#ws/'+d.route+'?'+q;}
+function detailUrl(d){const q=new URLSearchParams({station:d.station});for(const k of ['from','to','period','status','risk','metric'])if(d[k])q.set(k,d[k]);return location.pathname+location.search+'#ws/'+d.route+'?'+q;}
 function applyDetail(d){
  if(!d||!permitted(d.station)||!window.WSShellUI?.allowed?.(d.route))return false;
  if(!choose(d.station,false))return false;
@@ -182,6 +183,7 @@ function applyDetail(d){
   selectField('archiveStation',d.station);
   if($('archiveFrom'))$('archiveFrom').value=d.from;
   if($('archiveTo'))$('archiveTo').value=d.to;
+  if($('archiveMetricFilter'))$('archiveMetricFilter').value=d.metric||'';
   void window.WSPlatformHost?.searchArchive?.();return true;
  }
  return false;
@@ -196,7 +198,7 @@ function openDetail(d){
 function returnHub(){
  const saved=origin,station=selected;activeDetail=null;origin=null;
  if(!window.WSShellUI?.navigate('home'))return false;
- if(station)choose(station,false);
+ if(station&&selected!==station)choose(station,false);
  if(saved&&saved.station===station)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.scrollingElement)document.scrollingElement.scrollTop=saved.pos;}));
  return true;
 }
@@ -205,7 +207,7 @@ function restoreDetail(route){
  const p=new URLSearchParams(hash.slice(idx+1)),station=p.get('station');
  if(!permitted(station))return false;
  const d={route,station},dateOk=x=>/^\d{4}-\d{2}-\d{2}$/.test(x||'');
- if(route==='archive/daily'&&dateOk(p.get('from'))&&dateOk(p.get('to'))&&p.get('from')<=p.get('to')){d.from=p.get('from');d.to=p.get('to');d.title='تقارير الفترة';}
+ if(route==='archive/daily'&&dateOk(p.get('from'))&&dateOk(p.get('to'))&&p.get('from')<=p.get('to')){d.from=p.get('from');d.to=p.get('to');d.metric=['production','raw','export','power'].includes(p.get('metric'))?p.get('metric'):'';d.title=d.metric==='production'?'الإنتاج المسجل':'تقارير الفترة';}
  else if(route==='maintenance/records'&&/^\d{4}-\d{2}$/.test(p.get('period')||'')&&['','DONE','NOT DONE','NEED CM'].includes(p.get('status')||'')){d.period=p.get('period');d.status=p.get('status')||'';d.title='سجلات الصيانة المحددة';}
  else if(route==='chemicals/overview'&&p.get('risk')==='critical'){d.risk='critical';d.title='المخزون المنخفض';}
  else return false;

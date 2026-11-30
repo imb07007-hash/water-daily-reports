@@ -103,7 +103,7 @@ function initPreferences(){
 }
 const VIEW_FIELDS={
  dashboard:['dashboardDate'],
- archive:['archiveStation','archiveFrom','archiveTo','archiveMonth','archiveYear']
+ archive:['archiveStation','archiveFrom','archiveTo','archiveMonth','archiveYear','archiveMetricFilter']
 };
 const scrollableBySection={
  dashboard:'#dashboardModal .modal-body',
@@ -482,13 +482,13 @@ async function loadHome(){
     '<p>من المحطات المتاحة لحسابك، وفق تاريخ التقرير المسجل في النظام.</p>'+
     '<span class="ws-v4-coverage-summary">'+number(sent.size)+' من '+number(visible.length)+' محطة</span></div>';
   }
-  $('wsV3Kpis').innerHTML=kpis.map(k=>'<article class="ws-v3-kpi">'+
+  $('wsV3Kpis').innerHTML=kpis.map(k=>'<button type="button" class="ws-v3-kpi ws-v5-clickable" data-home-count="'+k.icon+'">'+
    '<div class="ws-v3-kpi-title"><span class="ws-v3-kpi-icon">'+icon(k.icon)+'</span>'+k.title+'</div>'+
-   '<strong class="ws-v3-kpi-value">'+esc(k.value)+'</strong><small>'+esc(k.hint)+'</small></article>').join('');
+   '<strong class="ws-v3-kpi-value">'+esc(k.value)+'</strong><small>'+esc(k.hint)+'</small></button>').join('');
   $('wsV3StationList').innerHTML=visible.length?visible.map(st=>{
    const row=latestByStation.get(st.id),done=sent.has(st.id);
    const last=row?'آخر تقرير: '+dateLabel(row.report_date):'لا توجد تقارير في أحدث النتائج';
-   return '<div class="ws-v3-item"><span class="ws-v3-status '+(done?'ok':'warn')+'">'+(done?'تم الإرسال':'لم يرسل اليوم')+'</span>'+
+   return '<div class="ws-v3-item" data-home-sent="'+String(done)+'"><span class="ws-v3-status '+(done?'ok':'warn')+'">'+(done?'تم الإرسال':'لم يرسل اليوم')+'</span>'+
     '<span class="ws-v3-item-details"><strong>'+esc(st.name)+'</strong><small>'+esc(last)+'</small></span>'+
     '<button data-ws-archive-station="'+esc(st.id)+'" type="button">عرض</button><button data-ws-station-hub="'+esc(st.id)+'" type="button" class="ws-hub-link">مساحة المحطة</button></div>';
   }).join(''):'<div class="ws-v3-loading">لا توجد محطات متاحة لهذا الحساب.</div>';
@@ -745,6 +745,7 @@ function makeShell(){
    body().dataset.wsDensity=body().dataset.wsDensity==='compact'?'comfortable':'compact';
    persistPreferences();return;
   }
+  const homeCount=event.target.closest('[data-home-count]');if(homeCount){const kind=homeCount.dataset.homeCount;const list=$('wsV3StationList');if(list){list.querySelectorAll('[data-home-sent]').forEach(n=>{n.hidden=kind==='clock'?n.dataset.homeSent==='true':kind==='shield'||kind==='file'?n.dataset.homeSent==='false':false;});list.scrollIntoView({block:'center',behavior:'smooth'});}return;}
   if(event.target.closest('[data-ws-refresh]')){loadHome();return}
   const external=event.target.closest('[data-ws-original]');
   if(external){

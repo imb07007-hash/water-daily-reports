@@ -63,3 +63,8 @@
 #chemRoot .stat[data-chem-risk]{cursor:pointer;font:inherit;text-align:center}
 #chemRoot .stat[data-chem-risk][aria-pressed=true]{outline:2px solid #0362af}
 @media print{.ws-hub-preview{display:none!important}}
+
+.ws-v5-clickable,button.mw-month-kpi{cursor:pointer;font:inherit;text-align:right}
+.ws-v5-clickable:hover,button.mw-month-kpi:hover{outline:2px solid #50b4f2;outline-offset:2px}
+button.dashboard-week-col{background:transparent;border:0;text-align:center;color:inherit}
+[data-home-sent][hidden],[data-dash-received][hidden]{display:none!important}

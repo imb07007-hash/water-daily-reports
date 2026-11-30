@@ -622,6 +622,7 @@ function archiveOpen(){
   ?'<option value="">جميع المحطات</option>'+stations.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('')
   :'<option value="'+esc(currentStationId)+'">'+esc(stations.find(s=>s.id===currentStationId)?.name||currentStationId)+'</option>';
  $('archiveStation').value=isAdmin()?'':currentStationId;
+ $('archiveMetricFilter').value='';
  $('archiveStation').disabled=!isAdmin();
  $('archiveStationField').classList.toggle('hidden',!isAdmin());
  const end=dashboardSaudiDate();
@@ -966,10 +967,10 @@ async function archiveSearch(){
  if(!out.querySelector('.archive-report-list,.archive-table,.archive-block'))out.innerHTML='<div class="archive-empty">جاري تحميل التقارير…</div>';
  $('archiveExports').classList.add('hidden');
  try{
-  const scope=archiveChosenStation(),period=archivePeriod();
+  const scope=archiveChosenStation(),period=archivePeriod(),metric=$('archiveMetricFilter').value;
   const [rows,historical]=await Promise.all([archiveFetchAll(scope,period,searchVersion),archiveFetchHistorical(scope,period,searchVersion)]);
   if(searchVersion!==archiveSearchVersion)return;
-  archiveRows=rows;archiveHistoricalRows=historical;archiveQueryInfo={scope,period};
+  archiveRows=metric?rows.filter(r=>dashboardNumeric(r.data?.metrics?.[metric])!==null):rows;archiveHistoricalRows=metric?[]:historical;archiveQueryInfo={scope,period};
   if(period.mode==='daily'&&rows.length){
    const counts=new Map();
    for(const item of rows){const month=item.report_date.slice(0,7);counts.set(month,(counts.get(month)||0)+1);}
@@ -1501,8 +1502,8 @@ async function dashboardRefresh(){
     ['إجمالي التصدير (م³)',dashboardTotal(selectedRows,'export')]];
   const wsV43Summary=window.WSV43?.dashboardSections?.({stations,selectedRows,allRows:reports,date})||'';
   const summary='<section class="dashboard-summary" aria-label="ملخص التقارير">'+
-   totals.map(([label,value],i)=>'<div class="dashboard-kpi'+(i===1?' good':i===2?' pending':'')+'"><strong>'+
-     esc(value===null?'—':i<3?String(value):fmt(value))+'</strong><small>'+esc(label)+'</small></div>').join('')+
+   totals.map(([label,value],i)=>'<button type="button" data-dash-kpi="'+i+'" data-dash-date="'+esc(date)+'" class="dashboard-kpi ws-v5-clickable'+(i===1?' good':i===2?' pending':'')+'"><strong>'+
+     esc(value===null?'—':i<3?String(value):fmt(value))+'</strong><small>'+esc(label)+'</small></button>').join('')+
    '</section>';
   const sorted=stations.slice().sort((a,b)=>Number(!byDayStation.has(b.id+'@'+date))-Number(!byDayStation.has(a.id+'@'+date)));
   const cards=sorted.map(s=>{
@@ -1515,7 +1516,7 @@ async function dashboardRefresh(){
    const nowProduction=dashboardNumeric(r?.data?.metrics?.production),pastProduction=dashboardNumeric(past?.data?.metrics?.production);
    const trend=nowProduction!==null&&pastProduction!==null?wsTrend({count:1,delta:nowProduction-pastProduction,
     pct:pastProduction===0?null:100*(nowProduction-pastProduction)/pastProduction}):{cls:'neutral',txt:'مقارنة الإنتاج غير متاحة'};
-   return '<div class="dashboard-plant '+(r?'received':'pending')+'">'+
+   return '<div class="dashboard-plant '+(r?'received':'pending')+'" data-dash-received="'+String(!!r)+'">'+
     '<div class="dashboard-plant-head"><h4 class="dashboard-plant-name">'+esc(s.name)+(isExcelImportedReport(r)?'<small style="display:block;font-size:10px;font-weight:500">مزامنة آلية من Excel</small>':r?.source==='migration'?'<small style="display:block;font-size:10px;font-weight:500">من سجل واتساب التاريخي</small>':'')+'</h4>'+
      '<span class="dashboard-status '+(r?'received':'pending')+'">'+status+'</span></div>'+
     '<div class="dashboard-submission">'+
@@ -1539,15 +1540,15 @@ async function dashboardRefresh(){
   const maxima=Math.max(0,...history.map(r=>r.total===null?0:r.total));
   const bars=history.map(v=>{
    const height=v.total===null?0:v.total===0?3:Math.max(5,Math.round(v.total/Math.max(maxima,1)*100));
-   return '<div class="dashboard-week-col'+(v.day===date?' dashboard-week-today':'')+'" title="'+
+   return '<button type="button" data-dash-chart="'+esc(v.day)+'" class="dashboard-week-col ws-v5-clickable'+(v.day===date?' dashboard-week-today':'')+'" title="'+
     esc(dashboardShortDate(v.day)+' — '+(v.total===null?'لا توجد قراءة إنتاج':fmt(v.total)+' م³'))+'">'+
     '<span class="dashboard-week-value">'+esc(v.total===null?'—':fmt(v.total))+'</span>'+
     '<div class="dashboard-week-track"><div class="dashboard-week-fill" data-target-height="'+height+'" style="height:0%"></div></div>'+
-    '<span class="dashboard-week-date">'+esc(dashboardShortDate(v.day).slice(0,5))+'</span></div>';
+    '<span class="dashboard-week-date">'+esc(dashboardShortDate(v.day).slice(0,5))+'</span></button>';
   }).join('');
   const historySection='<section class="dashboard-section"><div class="dashboard-section-head"><h3>اتجاه الإنتاج خلال 7 أيام</h3>'+
    '<small>إجمالي الإنتاج المسجل يوميًا (م³)</small></div><div class="dashboard-week">'+
-   '<div class="dashboard-week-bars" role="img" aria-label="إنتاج المحطات في الأيام السبعة">'+bars+'</div>'+
+   '<div class="dashboard-week-bars" role="group" aria-label="إنتاج المحطات في الأيام السبعة">'+bars+'</div>'+
    '<div class="dashboard-section-head" style="margin:12px 0 0"><small>الشرطة (—) تعني عدم وجود قراءة إنتاج، ولا تُحسب صفرًا.</small></div></div></section>';
   const recent=latestItems.filter(r=>ids.has(r.station_id)).slice(0,10);
   const recentRows=recent.length?recent.map(r=>{
@@ -1573,6 +1574,20 @@ async function dashboardRefresh(){
 
 
 
+$('dashboardContent').addEventListener('click',event=>{
+ const b=event.target.closest('[data-dash-kpi],[data-dash-chart]');if(!b||!isAdmin())return;
+ const i=b.dataset.dashKpi,day=b.dataset.dashChart||b.dataset.dashDate;
+ if(['0','1','2'].includes(i)){
+  const list=$('dashboardContent').querySelector('.dashboard-plant-grid');
+  list?.querySelectorAll('[data-dash-received]').forEach(n=>{n.hidden=i==='1'?n.dataset.dashReceived==='false':i==='2'?n.dataset.dashReceived==='true':false;});
+  list?.scrollIntoView({block:'start',behavior:'smooth'});return;
+ }
+ const metric=b.dataset.dashChart?'production':({'3':'production','4':'raw','5':'export'}[i]||'');
+ if(!metric||!/^\d{4}-\d{2}-\d{2}$/.test(day))return;
+ if(!window.WSShellUI?.navigate('archive/daily',{skipContext:true}))return;
+ $('archiveStation').value='';$('archiveFrom').value=day;$('archiveTo').value=day;$('archiveMetricFilter').value=metric;
+ void archiveSearch();
+});
 async function accountAdminRequest(action,params={}){
  if(!isSuperAdmin())throw Error('يتطلب هذا الإجراء صلاحية أدمن');
  const resp=await authedFetch('/functions/v1/account-admin',{
