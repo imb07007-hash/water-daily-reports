@@ -68,3 +68,66 @@
 .ws-v5-clickable:hover,button.mw-month-kpi:hover{outline:2px solid #50b4f2;outline-offset:2px}
 button.dashboard-week-col{background:transparent;border:0;text-align:center;color:inherit}
 [data-home-sent][hidden],[data-dash-received][hidden]{display:none!important}
+
+/* V5 mobile header: dedicated navigation row; never wrap a long station name
+   into the fixed header or overlap the docked page underneath. */
+body.ws-v3-ready .ws-v3-title-area{min-width:0;overflow:hidden}
+body.ws-v3-ready .ws-v3-breadcrumb{
+ display:flex;flex-wrap:nowrap;align-items:center;min-width:0;max-width:100%;
+ white-space:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+ min-height:22px;line-height:1.4
+}
+body.ws-v3-ready .ws-v3-breadcrumb::-webkit-scrollbar{display:none}
+body.ws-v3-ready .ws-v3-breadcrumb>*{flex:0 0 auto;white-space:nowrap}
+body.ws-v3-ready .ws-v3-breadcrumb button,
+body.ws-v3-ready .ws-v3-breadcrumb [aria-current="page"]{
+ max-width: min(240px,65vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ line-height:1.5
+}
+body.ws-v3-ready .ws-v3-page-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;min-width:0}
+@media screen and (max-width:720px){
+ body.ws-v3-ready{--ws3-topbar:106px}
+ body.ws-v3-ready .ws-v3-topbar{
+  display:grid;grid-template-columns:36px 36px minmax(0,1fr);
+  grid-template-rows:40px 46px;align-items:center;column-gap:6px;row-gap:4px;
+  padding:6px 10px 9px;box-sizing:border-box
+ }
+ body.ws-v3-ready .ws-v3-menu-toggle{grid-area:1/1;min-width:0;width:36px;height:38px;padding:6px}
+ body.ws-v3-ready .ws-v4-top-signature{grid-area:1/2;width:36px;height:36px;padding:0;margin:0;border:0}
+ body.ws-v3-ready .ws-v4-top-signature img{width:34px;height:28px}
+ body.ws-v3-ready .ws-v3-top-actions{
+  grid-area:1/3;min-width:0;justify-content:flex-end;gap:4px
+ }
+ body.ws-v3-ready .ws-v3-top-actions .ws-v3-icon-button{
+  min-width:32px;width:34px;min-height:36px;padding:5px;flex:none
+ }
+ body.ws-v3-ready .ws-v3-top-actions .ws-v3-icon-button .ws3-icon{width:18px;height:18px}
+ body.ws-v3-ready .ws-v3-top-actions .ws-hub-global{flex:1 1 0;min-width:0;max-width:160px}
+ body.ws-v3-ready .ws-v3-top-actions .ws-hub-global select{width:100%;max-width:100%;min-width:0;min-height:34px;font-size:11px;text-overflow:ellipsis}
+ body.ws-v3-ready .ws-v3-top-actions .ws-hub-global>span{display:none}
+ body.ws-v3-ready .ws-v3-title-area{
+  grid-area:2/1/3/4;display:flex;flex-direction:column;justify-content:center;
+  align-self:stretch;min-width:0;max-width:100%;gap:1px;border-top:1px solid #e5eff6;padding-top:2px
+ }
+ body.ws-v3-ready .ws-v3-breadcrumb{font-size:10px;gap:4px;min-height:19px;height:19px}
+ body.ws-v3-ready .ws-v3-breadcrumb button,
+ body.ws-v3-ready .ws-v3-breadcrumb [aria-current="page"]{max-width: min(150px,45vw);padding-block:0}
+ body.ws-v3-ready .ws-v3-page-title{font-size:15px;line-height:21px;min-height:21px}
+ body.ws-v3-ready .ws-v3-docked .modal-head{flex-wrap:wrap;gap:7px;min-height:0;flex-shrink:0}
+ body.ws-v3-ready .ws-v3-docked .modal-head h2{flex:1 1 100px;min-width:0;margin:0;line-height:1.4!important;overflow-wrap:normal;word-break:normal}
+ body.ws-v3-ready .ws-v3-docked .modal-head>.btn{flex:0 0 auto;white-space:nowrap;margin:0}
+ body.ws-v3-ready #archiveModal.ws-v3-docked .modal-head{
+  display:grid;grid-template-columns:42px minmax(0,1fr) auto;
+  align-items:center;gap:7px;padding:10px 12px!important
+ }
+ body.ws-v3-ready #archiveModal.ws-v3-docked .modal-head .modal-brand-logo{
+  grid-area:1/1;width:42px!important;height:25px!important;margin:0
+ }
+ body.ws-v3-ready #archiveModal.ws-v3-docked .modal-head h2{grid-area:1/2;font-size:16px!important}
+ body.ws-v3-ready #archiveModal.ws-v3-docked #archiveClose{grid-area:1/3}
+ body.ws-v3-ready #archiveModal.ws-v3-docked #wsExcelArchiveLink{grid-area:2/1/3/4;justify-self:start;min-height:32px}
+}
+@media screen and (max-width:350px){
+ body.ws-v3-ready .ws-v3-topbar{column-gap:4px;padding-inline:7px}
+ body.ws-v3-ready .ws-v3-top-actions .ws-v3-icon-button{width:30px;min-width:30px;padding:4px}
+}
