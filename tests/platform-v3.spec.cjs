@@ -283,12 +283,12 @@ test('V5 station hub opens filtered records, previews stock and restores station
  ].filter(r=>!new URL(route.request().url()).searchParams.get('station_id')||new URL(route.request().url()).searchParams.get('station_id')==='eq.'+r.station_id)));
  await page.route(SB+'/rest/v1/maintenance_monthly_summary?**',route=>ok(route,[{work_count:61,done_count:60,not_done_count:1,needs_cm_count:0}]));
  await page.locator('[data-ws-hub-select="jizan"]').click();
- await expect(page.locator('[data-hub-detail="low"]')).toBeVisible();
+ await expect(page.locator('#wsHubMetrics [data-hub-detail="low"]')).toBeVisible();
  await page.locator('[data-hub-preview="low"]').click();
  await expect(page.locator('.ws-hub-preview')).toContainText('PAC');
  await expect(page.locator('.ws-hub-preview')).not.toContainText('Polymer');
  await page.locator('[data-preview-close]').click();
- await page.locator('[data-hub-detail="low"]').click();
+ await page.locator('#wsHubMetrics [data-hub-detail="low"]').click();
  await expect(page.locator('#chemicalsModal')).toBeVisible();
  await expect(page.locator('#chem-widget-stationFilter')).toHaveValue('jizan');
  await expect(page.locator('#chem-widget-riskFilter')).toHaveValue('critical');
