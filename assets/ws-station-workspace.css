@@ -42,3 +42,29 @@
 @media(max-width:800px){.ws-hub-station-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ws-hub-head{align-items:start;flex-direction:column}.ws-hub-head label,.ws-hub-head select{width:100%}.ws-hub-global select{width:105px}.ws-hub-global>span{display:none}.ws-hub-active strong{flex-basis:100%}}
 @media(max-width:480px){.ws-hub{padding:12px}.ws-hub-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.ws-hub-kpi{padding:9px}.ws-hub-station-grid{grid-template-columns:1fr}.ws-hub-add form{grid-template-columns:1fr}.ws-v3-item{flex-wrap:wrap}.ws-v3-item-details{min-width:120px}.ws-hub-global select{width:88px}.ws-hub-tabs button{font-size:11px;padding:8px}}
 @media print{.ws-hub,.ws-hub-global{display:none!important}}
+
+/* Interactive metric cards, drilldown and native accessible quick preview */
+.ws-hub .ws-hub-interactive{padding:0;gap:0;overflow:hidden}
+.ws-hub .ws-hub-kpi-main{display:grid;gap:7px;text-align:right;width:100%;padding:15px;background:transparent;border:0;border-radius:0;min-height:110px}
+.ws-hub .ws-hub-detail-link{color:#0362af;font-weight:800}
+.ws-hub .ws-hub-quick-preview{border:0;border-top:1px solid #d7e8f5;border-radius:0;padding:6px;background:#fff;font-size:11px}
+.ws-hub .ws-hub-alert-link{background:none;border:0;text-align:right;padding:2px;color:inherit;text-decoration:underline}
+.ws-hub-preview{margin:auto;inset:0;width:min(680px,94vw);max-height:85vh;overflow:auto;border:1px solid #cee0ef;border-radius:16px;padding:20px;color:#173d59;background:#fff;direction:rtl;box-shadow:0 20px 70px #112d4c40}
+.ws-hub-preview::backdrop{background:#10283c70}
+.ws-hub-preview header,.ws-hub-preview footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.ws-hub-preview h2{margin:0 0 5px;font-size:20px;color:#0362af}
+.ws-hub-preview button,.ws-hub-preview a{border:1px solid #cbddea;border-radius:8px;background:#f5faff;color:#0362af;padding:9px 14px;font:inherit;cursor:pointer;text-decoration:none}
+.ws-hub-preview-body{margin:16px 0;overflow:auto}
+.ws-hub-preview table{width:100%;border-collapse:collapse;font-size:13px}
+.ws-hub-preview td,.ws-hub-preview th{padding:9px;border-bottom:1px solid #dce7f0;text-align:right}
+.ws-v3-breadcrumb{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.ws-v3-breadcrumb button{font:inherit;color:#0362af;background:transparent;border:0;padding:2px 3px;cursor:pointer;text-decoration:underline}
+.ws-v3-breadcrumb button:focus-visible,.ws-hub-preview button:focus-visible{outline:2px solid #50b4f2}
+#chemRoot .stat[data-chem-risk]{cursor:pointer;font:inherit;text-align:center}
+#chemRoot .stat[data-chem-risk][aria-pressed=true]{outline:2px solid #0362af}
+@media print{.ws-hub-preview{display:none!important}}
+
+.ws-v5-clickable,button.mw-month-kpi{cursor:pointer;font:inherit;text-align:right}
+.ws-v5-clickable:hover,button.mw-month-kpi:hover{outline:2px solid #50b4f2;outline-offset:2px}
+button.dashboard-week-col{background:transparent;border:0;text-align:center;color:inherit}
+[data-home-sent][hidden],[data-dash-received][hidden]{display:none!important}

@@ -103,7 +103,7 @@ function initPreferences(){
 }
 const VIEW_FIELDS={
  dashboard:['dashboardDate'],
- archive:['archiveStation','archiveFrom','archiveTo','archiveMonth','archiveYear']
+ archive:['archiveStation','archiveFrom','archiveTo','archiveMonth','archiveYear','archiveMetricFilter']
 };
 const scrollableBySection={
  dashboard:'#dashboardModal .modal-body',
@@ -179,7 +179,7 @@ const selectModalId=route=>{
 };
 const primaryRoute=()=>host()?.role?.()==='station'?'reports':'home';
 const getHash=()=>{
- const raw=location.hash.slice(1),match=raw.match(/^ws\/([a-z0-9/-]+)$/);
+ const raw=location.hash.slice(1).split('?')[0],match=raw.match(/^ws\/([a-z0-9/-]+)$/);
  return match&&allowed(match[1])?match[1]:'';
 };
 function navigateHash(route,replace){
@@ -217,6 +217,20 @@ function buildNav(){
  $('wsV3RoleSubtitle').textContent=host()?.role?.()==='station'?(host()?.stations?.().find(x=>x.id===host()?.stationId?.())?.name||'المحطة المخصصة'):'متابعة وتشغيل المحطات';
  $('wsV3AccountLabel').textContent=$('accountRole')?.textContent||'حسابي';
 }
+function refreshBreadcrumb(){
+ const node=$('wsV3Breadcrumb');if(!node)return;
+ const route=state.page||'home',group=groups.find(g=>g.children?.includes(route));
+ const station=window.WSWorkspace?.station?.(),st=host()?.stations?.().find(s=>s.id===station);
+ const d=window.WSWorkspace?.activeDetail?.();
+ const sep='<span aria-hidden="true">‹</span>',crumb=(label,attr)=>'<button type="button" '+attr+'>'+esc(label)+'</button>';
+ const parts=[];
+ if(route!=='home'||st)parts.push(crumb('الرئيسية','data-ws-to="home"'));else parts.push('<span aria-current="page">الرئيسية</span>');
+ if(st)parts.push(route==='home'?'<span aria-current="page">'+esc(st.name)+'</span>':crumb(st.name,'data-ws-hub-back'));
+ if(group&&group.route!==route)parts.push(crumb(group.name,'data-ws-to="'+group.route+'"'));
+ if(route!=='home')parts.push('<span'+(!d?' aria-current="page"':'')+'>'+esc(pageTitle(route))+'</span>');
+ if(d&&d.route===route){parts[parts.length-1]=crumb(pageTitle(route),'data-ws-to="'+route+'" data-ws-clear-detail');parts.push('<span aria-current="page">'+esc(d.title)+'</span>');}
+ node.setAttribute('role','navigation');node.setAttribute('aria-label','مسار التنقل');node.innerHTML=parts.join(sep);
+}
 function setPage(route){
  state.page=route;state.group=section(route);
  if(['archive','chemicals','maintenance','admin'].includes(section(route))){
@@ -228,7 +242,7 @@ function setPage(route){
  chemicals:'المواد الكيميائية',maintenance:'الصيانة',admin:'الإدارة'
  })[section(route)];
  $('wsV3PageTitle').textContent=title;
- $('wsV3Breadcrumb').textContent=groupTitle===title?groupTitle:(groupTitle+' / '+title);
+ refreshBreadcrumb();
  document.title=title+' | شركة حلول المياه';
  const send=$('wsV3ReportBar')?.querySelector('[data-ws-original="saveBtn"]');
  if(send)send.hidden=host()?.role?.()==='admin';
@@ -363,6 +377,7 @@ function navigate(route,options={}){
   if(actual!==route&&allowed(actual)){route=actual;setPage(route)}
   if(options.history!=='none')navigateHash(route,options.history==='replace');
   if(!options.skipContext)window.WSWorkspace?.onRoute?.(route);
+  if(options.restoreDetail)window.WSWorkspace?.restoreDetail?.(route);
   if(route==='home')loadHome();
   if(route==='admin/data')renderData();
   return true;
@@ -467,13 +482,13 @@ async function loadHome(){
     '<p>من المحطات المتاحة لحسابك، وفق تاريخ التقرير المسجل في النظام.</p>'+
     '<span class="ws-v4-coverage-summary">'+number(sent.size)+' من '+number(visible.length)+' محطة</span></div>';
   }
-  $('wsV3Kpis').innerHTML=kpis.map(k=>'<article class="ws-v3-kpi">'+
+  $('wsV3Kpis').innerHTML=kpis.map(k=>'<button type="button" class="ws-v3-kpi ws-v5-clickable" data-home-count="'+k.icon+'">'+
    '<div class="ws-v3-kpi-title"><span class="ws-v3-kpi-icon">'+icon(k.icon)+'</span>'+k.title+'</div>'+
-   '<strong class="ws-v3-kpi-value">'+esc(k.value)+'</strong><small>'+esc(k.hint)+'</small></article>').join('');
+   '<strong class="ws-v3-kpi-value">'+esc(k.value)+'</strong><small>'+esc(k.hint)+'</small></button>').join('');
   $('wsV3StationList').innerHTML=visible.length?visible.map(st=>{
    const row=latestByStation.get(st.id),done=sent.has(st.id);
    const last=row?'آخر تقرير: '+dateLabel(row.report_date):'لا توجد تقارير في أحدث النتائج';
-   return '<div class="ws-v3-item"><span class="ws-v3-status '+(done?'ok':'warn')+'">'+(done?'تم الإرسال':'لم يرسل اليوم')+'</span>'+
+   return '<div class="ws-v3-item" data-home-sent="'+String(done)+'"><span class="ws-v3-status '+(done?'ok':'warn')+'">'+(done?'تم الإرسال':'لم يرسل اليوم')+'</span>'+
     '<span class="ws-v3-item-details"><strong>'+esc(st.name)+'</strong><small>'+esc(last)+'</small></span>'+
     '<button data-ws-archive-station="'+esc(st.id)+'" type="button">عرض</button><button data-ws-station-hub="'+esc(st.id)+'" type="button" class="ws-hub-link">مساحة المحطة</button></div>';
   }).join(''):'<div class="ws-v3-loading">لا توجد محطات متاحة لهذا الحساب.</div>';
@@ -720,8 +735,9 @@ function makeShell(){
   if(event.target.closest('[data-ws-toggle-collapse]')){
    setCollapsed(!state.collapsed);persistPreferences();return;
   }
+  if(event.target.closest('[data-ws-hub-back]')){event.preventDefault();window.WSWorkspace?.returnHub?.();return;}
   const to=event.target.closest('[data-ws-to]');
-  if(to){event.preventDefault();if(navigate(to.dataset.wsTo))closeCommand();return}
+  if(to){event.preventDefault();if(navigate(to.dataset.wsTo)){if(to.hasAttribute('data-ws-clear-detail')&&to.dataset.wsTo==='maintenance/records'){const st=window.WSWorkspace?.station?.();if(st)window.WSMaintenance?.clearRecordFilters?.(st);}closeCommand();}return}
   if(event.target.closest('[data-ws-open-menu]')){showNav();return}
   if(event.target.closest('[data-ws-close-menu]')){closeNav();return}
   if(event.target.closest('[data-ws-command]')){openCommand();return}
@@ -729,6 +745,7 @@ function makeShell(){
    body().dataset.wsDensity=body().dataset.wsDensity==='compact'?'comfortable':'compact';
    persistPreferences();return;
   }
+  const homeCount=event.target.closest('[data-home-count]');if(homeCount){const kind=homeCount.dataset.homeCount;const list=$('wsV3StationList');if(list){list.querySelectorAll('[data-home-sent]').forEach(n=>{n.hidden=kind==='clock'?n.dataset.homeSent==='true':kind==='shield'||kind==='file'?n.dataset.homeSent==='false':false;});list.scrollIntoView({block:'center',behavior:'smooth'});}return;}
   if(event.target.closest('[data-ws-refresh]')){loadHome();return}
   const external=event.target.closest('[data-ws-original]');
   if(external){
@@ -792,9 +809,9 @@ function makeShell(){
  const restoreRoute=()=>{
   if(body().dataset.auth!=='ready')return;
   const target=getHash()||primaryRoute();
-  if(target===state.page){navigateHash(target,true);return}
-  if(!navigate(target,{history:'none'})){navigateHash(state.page,true);return}
-  navigateHash(state.page,true);
+  if(target===state.page&&!location.hash.includes('?')){window.WSWorkspace?.onRoute?.(target);navigateHash(target,true);return}
+  if(!navigate(target,{history:'none',restoreDetail:true})){navigateHash(state.page,true);return}
+  if(!location.hash.includes('?'))navigateHash(state.page,true);
  };
  window.addEventListener('popstate',restoreRoute);
  window.addEventListener('hashchange',restoreRoute);
@@ -815,7 +832,7 @@ function applyRole(){
  state.role=host()?.role?.()||'';
  let route=getHash()||primaryRoute();
  if(!allowed(route))route=primaryRoute();
- navigate(route,{history:'replace'});
+ navigate(route,{history:location.hash.includes('?')?'none':'replace',restoreDetail:true});
 }
 function init(){
  if(state.booted)return;
@@ -830,7 +847,7 @@ function init(){
  observer.observe(body(),{attributes:true,attributeFilter:['data-auth']});
  if(body().dataset.auth==='ready')applyRole();
 }
-window.WSShellUI=Object.freeze({enabled:true,navigate,paths:Object.keys(paths),currentRoute:()=>state.page,allowed});
+window.WSShellUI=Object.freeze({enabled:true,navigate,paths:Object.keys(paths),currentRoute:()=>state.page,allowed,refreshBreadcrumb});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});
 else init();
 })();

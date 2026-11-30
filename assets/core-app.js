@@ -622,6 +622,7 @@ function archiveOpen(){
   ?'<option value="">جميع المحطات</option>'+stations.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('')
   :'<option value="'+esc(currentStationId)+'">'+esc(stations.find(s=>s.id===currentStationId)?.name||currentStationId)+'</option>';
  $('archiveStation').value=isAdmin()?'':currentStationId;
+ $('archiveMetricFilter').value='';
  $('archiveStation').disabled=!isAdmin();
  $('archiveStationField').classList.toggle('hidden',!isAdmin());
  const end=dashboardSaudiDate();
@@ -966,10 +967,10 @@ async function archiveSearch(){
  if(!out.querySelector('.archive-report-list,.archive-table,.archive-block'))out.innerHTML='<div class="archive-empty">جاري تحميل التقارير…</div>';
  $('archiveExports').classList.add('hidden');
  try{
-  const scope=archiveChosenStation(),period=archivePeriod();
+  const scope=archiveChosenStation(),period=archivePeriod(),metric=$('archiveMetricFilter').value;
   const [rows,historical]=await Promise.all([archiveFetchAll(scope,period,searchVersion),archiveFetchHistorical(scope,period,searchVersion)]);
   if(searchVersion!==archiveSearchVersion)return;
-  archiveRows=rows;archiveHistoricalRows=historical;archiveQueryInfo={scope,period};
+  archiveRows=metric?rows.filter(r=>dashboardNumeric(r.data?.metrics?.[metric])!==null):rows;archiveHistoricalRows=metric?[]:historical;archiveQueryInfo={scope,period};
   if(period.mode==='daily'&&rows.length){
    const counts=new Map();
    for(const item of rows){const month=item.report_date.slice(0,7);counts.set(month,(counts.get(month)||0)+1);}
@@ -1501,8 +1502,8 @@ async function dashboardRefresh(){
     ['إجمالي التصدير (م³)',dashboardTotal(selectedRows,'export')]];
   const wsV43Summary=window.WSV43?.dashboardSections?.({stations,selectedRows,allRows:reports,date})||'';
   const summary='<section class="dashboard-summary" aria-label="ملخص التقارير">'+
-   totals.map(([label,value],i)=>'<div class="dashboard-kpi'+(i===1?' good':i===2?' pending':'')+'"><strong>'+
-     esc(value===null?'—':i<3?String(value):fmt(value))+'</strong><small>'+esc(label)+'</small></div>').join('')+
+   totals.map(([label,value],i)=>'<button type="button" data-dash-kpi="'+i+'" data-dash-date="'+esc(date)+'" class="dashboard-kpi ws-v5-clickable'+(i===1?' good':i===2?' pending':'')+'"><strong>'+
+     esc(value===null?'—':i<3?String(value):fmt(value))+'</strong><small>'+esc(label)+'</small></button>').join('')+
    '</section>';
   const sorted=stations.slice().sort((a,b)=>Number(!byDayStation.has(b.id+'@'+date))-Number(!byDayStation.has(a.id+'@'+date)));
   const cards=sorted.map(s=>{
@@ -1515,7 +1516,7 @@ async function dashboardRefresh(){
    const nowProduction=dashboardNumeric(r?.data?.metrics?.production),pastProduction=dashboardNumeric(past?.data?.metrics?.production);
    const trend=nowProduction!==null&&pastProduction!==null?wsTrend({count:1,delta:nowProduction-pastProduction,
     pct:pastProduction===0?null:100*(nowProduction-pastProduction)/pastProduction}):{cls:'neutral',txt:'مقارنة الإنتاج غير متاحة'};
-   return '<div class="dashboard-plant '+(r?'received':'pending')+'">'+
+   return '<div class="dashboard-plant '+(r?'received':'pending')+'" data-dash-received="'+String(!!r)+'">'+
     '<div class="dashboard-plant-head"><h4 class="dashboard-plant-name">'+esc(s.name)+(isExcelImportedReport(r)?'<small style="display:block;font-size:10px;font-weight:500">مزامنة آلية من Excel</small>':r?.source==='migration'?'<small style="display:block;font-size:10px;font-weight:500">من سجل واتساب التاريخي</small>':'')+'</h4>'+
      '<span class="dashboard-status '+(r?'received':'pending')+'">'+status+'</span></div>'+
     '<div class="dashboard-submission">'+
@@ -1539,15 +1540,15 @@ async function dashboardRefresh(){
   const maxima=Math.max(0,...history.map(r=>r.total===null?0:r.total));
   const bars=history.map(v=>{
    const height=v.total===null?0:v.total===0?3:Math.max(5,Math.round(v.total/Math.max(maxima,1)*100));
-   return '<div class="dashboard-week-col'+(v.day===date?' dashboard-week-today':'')+'" title="'+
+   return '<button type="button" data-dash-chart="'+esc(v.day)+'" class="dashboard-week-col ws-v5-clickable'+(v.day===date?' dashboard-week-today':'')+'" title="'+
     esc(dashboardShortDate(v.day)+' — '+(v.total===null?'لا توجد قراءة إنتاج':fmt(v.total)+' م³'))+'">'+
     '<span class="dashboard-week-value">'+esc(v.total===null?'—':fmt(v.total))+'</span>'+
     '<div class="dashboard-week-track"><div class="dashboard-week-fill" data-target-height="'+height+'" style="height:0%"></div></div>'+
-    '<span class="dashboard-week-date">'+esc(dashboardShortDate(v.day).slice(0,5))+'</span></div>';
+    '<span class="dashboard-week-date">'+esc(dashboardShortDate(v.day).slice(0,5))+'</span></button>';
   }).join('');
   const historySection='<section class="dashboard-section"><div class="dashboard-section-head"><h3>اتجاه الإنتاج خلال 7 أيام</h3>'+
    '<small>إجمالي الإنتاج المسجل يوميًا (م³)</small></div><div class="dashboard-week">'+
-   '<div class="dashboard-week-bars" role="img" aria-label="إنتاج المحطات في الأيام السبعة">'+bars+'</div>'+
+   '<div class="dashboard-week-bars" role="group" aria-label="إنتاج المحطات في الأيام السبعة">'+bars+'</div>'+
    '<div class="dashboard-section-head" style="margin:12px 0 0"><small>الشرطة (—) تعني عدم وجود قراءة إنتاج، ولا تُحسب صفرًا.</small></div></div></section>';
   const recent=latestItems.filter(r=>ids.has(r.station_id)).slice(0,10);
   const recentRows=recent.length?recent.map(r=>{
@@ -1573,6 +1574,20 @@ async function dashboardRefresh(){
 
 
 
+$('dashboardContent').addEventListener('click',event=>{
+ const b=event.target.closest('[data-dash-kpi],[data-dash-chart]');if(!b||!isAdmin())return;
+ const i=b.dataset.dashKpi,day=b.dataset.dashChart||b.dataset.dashDate;
+ if(['0','1','2'].includes(i)){
+  const list=$('dashboardContent').querySelector('.dashboard-plant-grid');
+  list?.querySelectorAll('[data-dash-received]').forEach(n=>{n.hidden=i==='1'?n.dataset.dashReceived==='false':i==='2'?n.dataset.dashReceived==='true':false;});
+  list?.scrollIntoView({block:'start',behavior:'smooth'});return;
+ }
+ const metric=b.dataset.dashChart?'production':({'3':'production','4':'raw','5':'export'}[i]||'');
+ if(!metric||!/^\d{4}-\d{2}-\d{2}$/.test(day))return;
+ if(!window.WSShellUI?.navigate('archive/daily',{skipContext:true}))return;
+ $('archiveStation').value='';$('archiveFrom').value=day;$('archiveTo').value=day;$('archiveMetricFilter').value=metric;
+ void archiveSearch();
+});
 async function accountAdminRequest(action,params={}){
  if(!isSuperAdmin())throw Error('يتطلب هذا الإجراء صلاحية أدمن');
  const resp=await authedFetch('/functions/v1/account-admin',{
@@ -2214,7 +2229,7 @@ const chemicalPanel=(function(host){
 'use strict';
 
 const $=id=>document.getElementById('chem-widget-'+id);
-let user=null,role='',ownStation='',stations=[],records=[],filterStage='ALL',initialUid='';
+let user=null,role='',ownStation='',stations=[],records=[],filterStage='ALL',filterRisk='all',initialUid='',pendingFilter=null;
 const stages={PRE:'المعالجة الأولية',RO:'التناضح العكسي',POST:'المعالجة النهائية',CIP:'الغسيل الكيميائي',GENERAL:'غير محدد'};
 const esc=value=>String(value??'').replace(/[&<>"]/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]});
 const fixed=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
@@ -2263,6 +2278,7 @@ async function init(){
   $('account').textContent=role==='superadmin'?'حساب السوبر أدمن':role==='admin'?'حساب الإدارة':'حساب محطة';
   const options='<option value="ALL">جميع المحطات</option>'+stations.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.name)+'</option>').join('');
   $('stationFilter').innerHTML=role==='station'?options.replace('<option value="ALL">جميع المحطات</option>',''):options;
+ if(pendingFilter&&stations.some(s=>s.id===pendingFilter.station))$('stationFilter').value=pendingFilter.station;
   $('fStation').innerHTML=stations.map(v=>'<option value="'+esc(v.id)+'">'+esc(v.name)+'</option>').join('');
   $('fStation').value=ownStation||stations[0]?.id||'';
   $('fDate').value=today();
@@ -2304,13 +2320,16 @@ function animateChemicalIn(root){
 }
 function render(shouldAnimate=true){
  const query=$('search').value.trim().toLowerCase(),station=$('stationFilter').value,sort=$('sort').value;
- const selected=records.filter(r=>(!station||station==='ALL'||r.station_id===station)&&(filterStage==='ALL'||r.stage===filterStage)&&(!query||(r.material+' '+(stations.find(s=>s.id===r.station_id)?.name||'')).toLowerCase().includes(query)));
- const allRecords=records,crit=allRecords.filter(x=>x.coverage_days!==null&&x.coverage_days<30);
+ const riskMatch=r=>filterRisk==='all'||(filterRisk==='stale'?ageDays(r.reading_date)>14:state(r.coverage_days)===filterRisk);
+ const scope=records.filter(r=>(!station||station==='ALL'||r.station_id===station)&&(filterStage==='ALL'||r.stage===filterStage)&&(!query||(r.material+' '+(stations.find(s=>s.id===r.station_id)?.name||'')).toLowerCase().includes(query)));
+ const selected=scope.filter(riskMatch);
+ const allRecords=scope,crit=allRecords.filter(x=>x.coverage_days!==null&&x.coverage_days<30);
  const warn=allRecords.filter(x=>x.coverage_days!==null&&x.coverage_days>=30&&x.coverage_days<=60);
  const good=allRecords.filter(x=>x.coverage_days!==null&&x.coverage_days>60);
  const stale=allRecords.filter(x=>ageDays(x.reading_date)>14);
  const st=[['محطات لها قراءات',new Set(allRecords.map(x=>x.station_id)).size,''],['مواد مراقبة',allRecords.length,''],['أقل من 30 يوم',crit.length,'critical'],['30–60 يومًا',warn.length,'warning'],['أكثر من 60 يومًا',good.length,'good'],['قراءات قديمة',stale.length,'warning']];
- $('stats').innerHTML=st.map(x=>'<div class="stat '+x[2]+'"><strong>'+fixed(x[1])+'</strong><small>'+esc(x[0])+'</small></div>').join('');
+ $('stats').innerHTML=st.map((x,i)=>{const risk=['all','all','critical','warning','good','stale'][i];return '<button type="button" class="stat '+x[2]+'" data-chem-risk="'+risk+'" aria-pressed="'+(filterRisk===risk)+'"><strong>'+fixed(x[1])+'</strong><small>'+esc(x[0])+'</small></button>'}).join('');
+ if($('riskFilter'))$('riskFilter').value=filterRisk;
  const groups=new Map();
  selected.forEach(r=>{if(!groups.has(r.station_id))groups.set(r.station_id,[]);groups.get(r.station_id).push(r)});
  let entries=Array.from(groups.entries());
@@ -2370,6 +2389,16 @@ async function save(e){
  $('feedback').textContent='تم حفظ القراءة في قاعدة البيانات';$('fQuantity').value='';$('fDays').value='';$('fNotes').value='';await load();
  }catch(err){$('feedback').textContent='تعذّر الحفظ: '+err.message}finally{btn.disabled=false}
 }
+function filter(station,risk='all'){
+ if(!host.signedIn()||!host.stations().some(s=>s.id===station)||(host.role()==='station'&&station!==host.station())||!['all','critical','warning','good','stale'].includes(risk))return false;
+ pendingFilter={station,risk};filterRisk=risk;filterStage='ALL';$('search').value='';
+ document.querySelectorAll('#chemRoot [data-stage]').forEach(b=>b.classList.toggle('active',b.dataset.stage==='ALL'));
+ if([...$('stationFilter').options].some(o=>o.value===station))$('stationFilter').value=station;
+ if($('riskFilter'))$('riskFilter').value=risk;
+ if(initialUid===host.uid())render(false);return true;
+}
+$('riskFilter').onchange=()=>{filterRisk=$('riskFilter').value;render(false)};
+$('stats').addEventListener('click',e=>{const b=e.target.closest('[data-chem-risk]');if(!b)return;filterRisk=b.dataset.chemRisk;render(false)});
 $('refresh').onclick=()=>load();
 $('goEditor').onclick=()=>$('editor').scrollIntoView({behavior:'smooth',block:'start'});
 $('chemForm').onsubmit=save;
@@ -2377,7 +2406,7 @@ $('search').oninput=()=>render(false);$('sort').onchange=()=>render(true);$('sta
 document.querySelectorAll('#chemRoot [data-stage]').forEach(el=>el.onclick=()=>{filterStage=el.dataset.stage;document.querySelectorAll('#chemRoot [data-stage]').forEach(b=>b.classList.toggle('active',b===el));render()});
 
 function reset(){
- initialUid='';user=null;role='';ownStation='';stations=[];records=[];filterStage='ALL';
+ initialUid='';user=null;role='';ownStation='';stations=[];records=[];filterStage='ALL';filterRisk='all';pendingFilter=null;if($('riskFilter'))$('riskFilter').value='all';
  $('plantGrid').innerHTML='<div class="empty">جارٍ تحميل بيانات المواد الكيميائية…</div>';
  $('stats').innerHTML='';
  $('search').value='';$('sort').value='risk';$('feedback').textContent='';
@@ -2393,7 +2422,7 @@ return {
    if(await init())initialUid=host.uid();
   }else await load();
  },
- reset
+ reset,filter
 };
 
 })({
@@ -2433,6 +2462,7 @@ window.WSPlatformHost=Object.freeze({
  saveDraft:()=>{if(signedIn()&&currentRole!=='maintenance')preserveDraft();},
  // Start a new scoped query directly: a disabled search button must not swallow navigation.
  searchArchive:()=>{if(signedIn())return archiveSearch();},
+ filterChemicals:(station,risk)=>chemicalPanel.filter(station,risk),
  selectReportStation:id=>{if(!signedIn()||!cloudReady||!isAdmin()||cloudSubmitting||editingReportId||!stations.some(s=>s.id===id))return false;if(stationId!==id)goTo(id,date);return true;},
  settingsHaveChanges:()=>!!(settingsEditing&&((settingsBackup&&JSON.stringify(stations)!==JSON.stringify(settingsBackup))||pendingInactiveIds.length)),
  trackReportPreview:r=>{
