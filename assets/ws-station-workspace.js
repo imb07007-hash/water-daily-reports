@@ -66,7 +66,8 @@ function onRoute(route){
  if(!ready())return;
  syncOwner();globalSelector();
  const prior=activeDetail;activeDetail=null;window.WSShellUI?.refreshBreadcrumb?.();
- if(prior?.route==='chemicals/overview'&&route.startsWith('chemicals/')&&selected)window.WSPlatformHost?.filterChemicals?.(selected,'all');
+ if(prior?.route==='chemicals/overview'&&selected)window.WSPlatformHost?.filterChemicals?.(selected,'all');
+ if(prior?.route==='archive/daily'&&route==='archive/daily'&&$('archiveMetricFilter'))$('archiveMetricFilter').value='';
  scopeObserver?.disconnect();scopeObserver=null;
  if(route==='home'){renderHub();return;}
  if(route==='reports'&&selected&&manager())window.WSPlatformHost?.selectReportStation?.(selected);
@@ -177,8 +178,8 @@ function applyDetail(d){
  if(!d||!permitted(d.station)||!window.WSShellUI?.allowed?.(d.route))return false;
  if(!choose(d.station,false))return false;
  activeDetail=d;
- if(d.route==='maintenance/records')return window.WSMaintenance?.filterRecords?.(d.station,d.period,d.status||'')!==false;
- if(d.route==='chemicals/overview'){window.WSPlatformHost?.filterChemicals?.(d.station,d.risk||'all');return true;}
+ if(d.route==='maintenance/records')return window.WSMaintenance?.filterRecords?.(d.station,d.period,d.status||'')===true;
+ if(d.route==='chemicals/overview')return window.WSPlatformHost?.filterChemicals?.(d.station,d.risk||'all')===true;
  if(d.route==='archive/daily'){
   selectField('archiveStation',d.station);
   if($('archiveFrom'))$('archiveFrom').value=d.from;
@@ -196,8 +197,9 @@ function openDetail(d){
  history.pushState({wsRoute:d.route},'',detailUrl(d));window.WSShellUI?.refreshBreadcrumb?.();return true;
 }
 function returnHub(){
- const saved=origin,station=selected;activeDetail=null;origin=null;
+ const saved=origin,station=selected;
  if(!window.WSShellUI?.navigate('home'))return false;
+ activeDetail=null;origin=null;
  if(station&&selected!==station)choose(station,false);
  if(saved&&saved.station===station)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(document.scrollingElement)document.scrollingElement.scrollTop=saved.pos;}));
  return true;
@@ -208,7 +210,7 @@ function restoreDetail(route){
  if(!permitted(station))return false;
  const d={route,station},dateOk=x=>/^\d{4}-\d{2}-\d{2}$/.test(x||'');
  if(route==='archive/daily'&&dateOk(p.get('from'))&&dateOk(p.get('to'))&&p.get('from')<=p.get('to')){d.from=p.get('from');d.to=p.get('to');d.metric=['production','raw','export','power'].includes(p.get('metric'))?p.get('metric'):'';d.title=d.metric==='production'?'الإنتاج المسجل':'تقارير الفترة';}
- else if(route==='maintenance/records'&&/^\d{4}-\d{2}$/.test(p.get('period')||'')&&['','DONE','NOT DONE','NEED CM'].includes(p.get('status')||'')){d.period=p.get('period');d.status=p.get('status')||'';d.title='سجلات الصيانة المحددة';}
+ else if(route==='maintenance/records'&&/^\d{4}-\d{2}$/.test(p.get('period')||'')&&['','DONE','NOT DONE','NEED CM','OTHER_THAN_DONE'].includes(p.get('status')||'')){d.period=p.get('period');d.status=p.get('status')||'';d.title='سجلات الصيانة المحددة';}
  else if(route==='chemicals/overview'&&p.get('risk')==='critical'){d.risk='critical';d.title='المخزون المنخفض';}
  else return false;
  const ok=applyDetail(d);window.WSShellUI?.refreshBreadcrumb?.();return ok;
@@ -227,7 +229,7 @@ async function showPreview(d,trigger){
  try{
  if(d.route==='maintenance/records'){
   const q={select:'id,original_equipment,original_area,status,work_date,maintenance_assets(asset_name,area)',station_id:'eq.'+d.station,period_month:'eq.'+d.period+'-01',order:'work_date.desc.nullslast,id.asc',limit:'40'};
-  if(d.status)q.status='eq.'+d.status;items=await rows('maintenance_records',q);
+  if(d.status)q.status=d.status==='DONE'?'in.("DONE","DONE WITH COMMENT")':d.status==='OTHER_THAN_DONE'?'not.in.("DONE","DONE WITH COMMENT")':'eq.'+d.status;items=await rows('maintenance_records',q);
  }
  if(!dialog.isConnected||!permitted(d.station))return;
  const body=dialog.querySelector('.ws-hub-preview-body');

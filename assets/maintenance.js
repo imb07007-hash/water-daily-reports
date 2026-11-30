@@ -205,7 +205,7 @@ async function renderOverview(id){
   '<div class="mw-month-kpis">'+
   card('سجلات الصيانة للشهر',monthTotal,'PM + CM + SS','month-total','')+
   card('تم التنفيذ — DONE',done,'يشمل DONE WITH COMMENT','done','DONE')+
-  card('حالات أخرى غير DONE',remaining,'يشمل الحالات غير المؤكدة؛ وليس حكمًا بعدم التنفيذ','remaining')+
+  card('حالات أخرى غير DONE',remaining,'يشمل الحالات غير المؤكدة؛ وليس حكمًا بعدم التنفيذ','remaining','OTHER_THAN_DONE')+
   card('NOT DONE',n(m,'not_done_count'),'الحالة المحددة صراحة','','NOT DONE')+
   '</div>'+
   '<div class="mw-yesterday-strip"><div><strong>صيانة أمس · '+h(day)+'</strong>'+
@@ -355,7 +355,7 @@ function recordsParams(id){
  if(M.focusRecordId){p.id='eq.'+M.focusRecordId;return p;}
  if(M.assetId)p.asset_id='eq.'+M.assetId;
  if(M.type)p.work_type='eq.'+M.type;
- if(M.status)p.status='eq.'+M.status;
+ if(M.status)p.status=M.status==='DONE'?'in.("DONE","DONE WITH COMMENT")':M.status==='OTHER_THAN_DONE'?'not.in.("DONE","DONE WITH COMMENT")':'eq.'+M.status;
  if(M.frequencyFilter)p.frequency='eq.'+M.frequencyFilter;
  if(M.period&&/^\d{4}-\d{2}$/.test(M.period))p.period_month='eq.'+M.period+'-01';
  return p;
@@ -371,7 +371,7 @@ async function renderRecords(id){
  '<div class="mw-actions"><label>النوع <select class="mw-select" id="mw-type"><option value="">الكل</option>'+
  [['PM','PM'],['CM','CM'],['SS','SS']].map(([v,t])=>'<option value="'+v+'"'+(M.type===v?' selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
  '<label>الحالة <select class="mw-select" id="mw-status">'+
- [['','الكل'],['DONE','DONE'],['NOT DONE','NOT DONE'],['NEED CM','NEED CM'],['OTHERS','OTHERS'],['NOT IN SERVICE','NOT IN SERVICE'],['UNVERIFIED','غير محدد']].
+ [['','الكل'],['DONE','DONE (يشمل DONE WITH COMMENT)'],['DONE WITH COMMENT','DONE WITH COMMENT'],['OTHER_THAN_DONE','جميع الحالات الأخرى'],['NOT DONE','NOT DONE'],['NEED CM','NEED CM'],['OTHERS','OTHERS'],['NOT IN SERVICE','NOT IN SERVICE'],['UNVERIFIED','غير محدد']].
  map(([v,t])=>'<option value="'+v+'"'+(M.status===v?' selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
  '<label>التكرار <select class="mw-select" id="mw-frequency">'+
  [['','الكل'],['M','شهري M'],['Q','ربع سنوي Q'],['H','نصف سنوي H'],['Y','سنوي Y']].map(([v,t])=>
@@ -1138,11 +1138,11 @@ function init(){
 },true);
 }
 function filterRecords(id,period,status=''){
- if(!owns(id)||M.importing||!/^\d{4}-\d{2}$/.test(period)||!['','DONE','NOT DONE','NEED CM'].includes(status))return false;
+ if(!owns(id)||M.importing||!/^\d{4}-\d{2}$/.test(period)||!['','DONE','NOT DONE','NEED CM','OTHER_THAN_DONE'].includes(status))return false;
  M.stationId=id;M.tab='records';M.period=period;M.status=status;M.type='';M.frequencyFilter='';M.assetId='';M.assetName='';M.focusRecordId='';M.page=0;M.search='';void update();return true;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-mw-kpi]');if(!b||!accessible())return;e.preventDefault();const id=getId();if(window.WSShellUI?.enabled&&document.body.dataset.auth==='ready'){window.WSWorkspace?.openDetail?.({station:id,route:'maintenance/records',title:'سجلات الصيانة',period:b.dataset.mwPeriod,status:b.dataset.mwKpi});}else filterRecords(id,b.dataset.mwPeriod,b.dataset.mwKpi);});
-window.WSMaintenance={open,close,lock,refreshDashboard:dashboardMaintenance,refreshActive:update,filterRecords,
+window.WSMaintenance={open,close,lock,refreshDashboard:dashboardMaintenance,refreshActive:update,filterRecords,clearRecordFilters:id=>{if(!owns(id)||M.importing)return false;M.stationId=id;M.period='';M.status='';M.type='';M.frequencyFilter='';M.assetId='';M.assetName='';M.focusRecordId='';M.page=0;void update();return true;},
  currentTab:()=>M.tab,isBusy:()=>M.importing,
  selectStation:id=>{if(!owns(id)||M.importing||isStation())return false;if(getId()===id)return true;M.stationId=id;M.page=0;M.assetPage=0;M.plannedPage=0;M.assetId='';M.assetName='';M.preview=null;void update();return true;}};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();

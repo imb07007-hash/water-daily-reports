@@ -228,7 +228,7 @@ function refreshBreadcrumb(){
  if(st)parts.push(route==='home'?'<span aria-current="page">'+esc(st.name)+'</span>':crumb(st.name,'data-ws-hub-back'));
  if(group&&group.route!==route)parts.push(crumb(group.name,'data-ws-to="'+group.route+'"'));
  if(route!=='home')parts.push('<span'+(!d?' aria-current="page"':'')+'>'+esc(pageTitle(route))+'</span>');
- if(d&&d.route===route){parts[parts.length-1]=crumb(pageTitle(route),'data-ws-to="'+route+'"');parts.push('<span aria-current="page">'+esc(d.title)+'</span>');}
+ if(d&&d.route===route){parts[parts.length-1]=crumb(pageTitle(route),'data-ws-to="'+route+'" data-ws-clear-detail');parts.push('<span aria-current="page">'+esc(d.title)+'</span>');}
  node.setAttribute('role','navigation');node.setAttribute('aria-label','مسار التنقل');node.innerHTML=parts.join(sep);
 }
 function setPage(route){
@@ -737,7 +737,7 @@ function makeShell(){
   }
   if(event.target.closest('[data-ws-hub-back]')){event.preventDefault();window.WSWorkspace?.returnHub?.();return;}
   const to=event.target.closest('[data-ws-to]');
-  if(to){event.preventDefault();if(navigate(to.dataset.wsTo))closeCommand();return}
+  if(to){event.preventDefault();if(navigate(to.dataset.wsTo)){if(to.hasAttribute('data-ws-clear-detail')&&to.dataset.wsTo==='maintenance/records'){const st=window.WSWorkspace?.station?.();if(st)window.WSMaintenance?.clearRecordFilters?.(st);}closeCommand();}return}
   if(event.target.closest('[data-ws-open-menu]')){showNav();return}
   if(event.target.closest('[data-ws-close-menu]')){closeNav();return}
   if(event.target.closest('[data-ws-command]')){openCommand();return}
