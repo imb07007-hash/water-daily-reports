@@ -49,7 +49,7 @@ async function scenario({existing=[],duplicate=false,badConfig=false}={}){
    return response(STATIONS.map(([id])=>({id,active:true,config:{id,...config[id],metrics:badConfig&&id==='jizan'?[]:config[id].metrics}})));
   }
   if(u.includes('/rest/v1/reports?select=station_id,report_date,imported_from'))return response(existing);
-  if(u.includes('/rest/v1/reports?select=imported_from'))return response(duplicate?[{imported_from:'sha256=xxx'}]:[]);
+  if(u.includes('/rest/v1/reports?select=report_date,imported_from'))return response(duplicate?[{imported_from:'sha256=xxx'}]:[]);
   throw Error('Unexpected query in dry-run: '+u);
  };
  let error;
@@ -81,4 +81,34 @@ test('invalid station config stops before any write',async()=>{
  const {called,error}=await scenario({badConfig:true});
  assert.match(String(error),/Unconfigured metric (production|raw) in jizan/);
  assert.ok(called.every(x=>x.method==='GET'));
+});
+
+test('live retry completes partial same-date source but never reuses the same revision on another day',async()=>{
+ const core=require('../scripts/production-sync-core.cjs');
+ const day=core.plusDays(core.localDate(),-1);
+ const buffer=await workbookBuffer(),sha=core.fingerprint(buffer).slice(0,16);
+ const initialFetch=global.fetch,oldKey=process.env.SUPABASE_SECRET_KEY;
+ process.env.SUPABASE_SECRET_KEY='sb_secret_testing_dummy_not_real_credentials';
+ try{
+  for(const mode of ['partial','stale','complete']){
+   let posts=0,downloads=0;
+   let existing=mode==='complete'?STATIONS.map(([id])=>({station_id:id,report_date:day})):
+    [{station_id:'jizan',report_date:day,imported_from:'google_drive_xlsx:test:'+day+':sha256='+sha}];
+   global.fetch=async(url,opts={})=>{
+    const u=String(url),method=opts.method||'GET';
+    if(u.includes('drive.usercontent.google.com')){downloads++;assert.equal(method,'GET');return new Response(buffer);}
+    if(u.includes('/rest/v1/stations?'))return response(STATIONS.map(([id])=>({id,active:true,config:{id,...config[id]}})));
+    if(u.includes('/rest/v1/reports?select=report_date,imported_from'))return response([{report_date:mode==='stale'?core.plusDays(day,-1):day,imported_from:'sha256='+sha}]);
+    if(u.includes('/rest/v1/reports?select=station_id,report_date,imported_from'))return response(existing);
+    if(u.includes('/rest/v1/reports?on_conflict=')&&method==='POST'){
+     posts++;const payload=JSON.parse(opts.body);assert.equal(payload.length,5);assert.ok(payload.every(x=>x.station_id!=='jizan'&&x.report_date===day));
+     existing=[...existing,...payload];return response(payload);
+    }
+    throw Error('Unexpected fixture request '+method+' '+u);
+   };
+   await main();
+   assert.equal(posts,mode==='partial'?1:0);
+   assert.equal(downloads,mode==='complete'?0:1);
+  }
+ }finally{global.fetch=initialFetch;if(oldKey===undefined)delete process.env.SUPABASE_SECRET_KEY;else process.env.SUPABASE_SECRET_KEY=oldKey;}
 });

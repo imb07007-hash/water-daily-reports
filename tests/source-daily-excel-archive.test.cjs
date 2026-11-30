@@ -7,7 +7,8 @@ const root=path.join(__dirname,'..');
 const read=(name)=>fs.readFileSync(path.join(root,name),'utf8');
 test('superadmin sees manual production sync, full Excel snapshots and history-link actions',()=>{
  const js=read('assets/wsc-platform-v3.js');
- assert.match(js,/isSuper\(\)\?'<section class="ws-v3-card ws-source-archive"/);
+ assert.match(js,/isSuper\(\)\?'<section class="ws-v3-card"><h3>مراقبة المزامنة التلقائية/);
+ assert.match(js,/<section class="ws-v3-card ws-source-archive"/);
  assert.match(js,/sourceArchiveApi\('run',\{mode:'both'\}\)/);
  assert.match(js,/sourceArchiveApi\('download',\{id\}\)/);
  assert.match(js,/sourceArchiveApi\('backfill',\{stationId,sourceKey\}\)/);

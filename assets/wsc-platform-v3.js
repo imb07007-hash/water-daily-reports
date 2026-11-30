@@ -553,6 +553,7 @@ async function archiveRunNow(){
    ?'تم حفظ نسخة Excel بتاريخ '+(snapshot.date||'—')+'، لكن استيراد تقارير التشغيل لم يكتمل: '+result.syncError
    :'تم حفظ النسخة الكاملة ('+(snapshot.rows||0)+' صفًا). أضيف '+(sync.inserted||0)+' تقريرًا جديدًا دون استبدال التقارير الموجودة.';
   await sourceArchiveLoad();
+  await loadSyncStatus();
   archiveStatus(message,!!result.syncError);
  }catch(e){archiveStatus('تعذر تنفيذ السحب: '+e.message,true)}
  finally{sourceArchiveBusy=false;if(button)button.disabled=false}
@@ -588,13 +589,35 @@ async function sourceArchiveBackfill(){
  }catch(e){archiveStatus('تعذر ربط المحطة: '+e.message,true)}
  finally{sourceArchiveBusy=false;if(button)button.disabled=false}
 }
+let syncStatusVersion=0;
+async function loadSyncStatus(){
+ const node=$('wsSyncStatus');if(!node||!isSuper()||state.page!=='admin/data')return;
+ const version=++syncStatusVersion;
+ const ids=['jizan','damad','bish','marbah','matari','muhayil'];
+ const today=dateSaudi(),date=new Date(Date.parse(today+'T12:00:00Z')-86400000).toISOString().slice(0,10);
+ const stations=host()?.stations?.()||[];
+ node.setAttribute('aria-busy','true');
+ try{
+  const rows=await reportRows({select:'station_id,report_date,created_at,source,imported_from',report_date:'eq.'+date,station_id:'in.('+ids.join(',')+')',order:'created_at.desc',limit:'100'});
+  if(version!==syncStatusVersion||$('wsSyncStatus')!==node||state.page!=='admin/data'||!isSuper())return;
+  const map=new Map();for(const row of rows)if(row.report_date===date&&ids.includes(row.station_id)&&!map.has(row.station_id))map.set(row.station_id,row);
+  const imported=r=>r?.source==='migration'&&String(r.imported_from||'').startsWith('google_drive_xlsx:');
+  const importedRows=[...map.values()].filter(imported);
+  const last=importedRows.map(r=>r.created_at).filter(Boolean).sort().at(-1);
+  const fmtTime=s=>{const d=new Date(s);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn',{timeZone:'Asia/Riyadh',dateStyle:'short',timeStyle:'short'}).format(d):'—';};
+  node.innerHTML='<div class="ws-v3-kpis">'+[['التقارير المحفوظة',map.size+' / '+ids.length],['مستوردة من Excel',importedRows.length],['تقارير ناقصة',ids.length-map.size],['آخر استيراد لهذا اليوم',last?fmtTime(last):'—']].map(([label,value])=>'<article class="ws-v3-kpi"><div class="ws-v3-kpi-title">'+esc(label)+'</div><strong class="ws-v3-kpi-value" style="font-size:18px">'+esc(value)+'</strong></article>').join('')+'</div>'+
+   '<p class="ws-v3-loading">تاريخ التقرير: '+esc(date)+' · '+(map.size===ids.length?'اكتملت التقارير الستة':'الاستيراد غير مكتمل')+' · آخر تحقق: '+esc(fmtTime(new Date()))+'</p>'+
+   '<div class="ws-v3-list">'+ids.map(id=>{const r=map.get(id);return '<div class="ws-v3-item"><span class="ws-v3-status '+(r?'ok':'warn')+'">'+(r?(imported(r)?'Excel':'محفوظ'):'ناقص')+'</span><span class="ws-v3-item-details"><strong>'+esc(stations.find(x=>x.id===id)?.name||id)+'</strong><small>'+esc(r?fmtTime(r.created_at):'لم يسجل التقرير بعد')+'</small></span></div>';}).join('')+'</div>';
+ }catch(e){if(version===syncStatusVersion&&$('wsSyncStatus')===node)node.textContent='تعذر التحقق من اكتمال التقارير: '+e.message;}
+ finally{if(version===syncStatusVersion&&$('wsSyncStatus')===node)node.setAttribute('aria-busy','false');}
+}
 function renderData(){
  const node=$('wsV3Data');if(!node)return;
  node.innerHTML='<div class="ws-v3-page-head"><h2>إدارة البيانات والنسخ</h2><p>ملفات المصدر الأصلية محفوظة بصورة مستقلة عن التقارير المُدخلة إلى الموقع.</p></div>'+
  '<div class="ws-v3-card"><h3>أدوات البيانات</h3><p style="font-size:13px;color:#60788a;line-height:2">تصدير أو استيراد ملفات JSON الموجودة على هذا الجهاز. ليست بديلًا عن النسخ اليومية الكاملة.</p>'+
  '<div class="ws-v3-data-actions"><button type="button" data-ws-original="backupBtn">'+icon('database')+' تصدير JSON</button>'+
  '<button type="button" data-ws-original="importBtn">'+icon('upload')+' استيراد JSON</button></div></div>'+
- (isSuper()?'<section class="ws-v3-card ws-source-archive"><h3>سحب الإنتاج وأرشيف Excel اليومي</h3>'+
+ (isSuper()?'<section class="ws-v3-card"><h3>مراقبة المزامنة التلقائية</h3><p>حالة فعلية من التقارير المحفوظة لتاريخ أمس، وليست مجرد نجاح مهمة الجدولة.</p><div class="ws-v3-data-actions"><button type="button" id="wsSyncRefresh">تحديث حالة المزامنة</button><a href="https://github.com/imb07007-hash/water-daily-reports/actions/workflows/daily-production-sync.yml" target="_blank" rel="noopener noreferrer">سجل التنفيذ والأخطاء ↗</a></div><div id="wsSyncStatus" role="status" aria-live="polite">جارٍ التحقق...</div></section><section class="ws-v3-card ws-source-archive"><h3>سحب الإنتاج وأرشيف Excel اليومي</h3>'+
  '<p>يُحفظ ملف المصدر كاملًا بكل المحطات بصيغته الأصلية، بما فيها المحطات غير المفعّلة. السحب التلقائي مستمر، ويمكن تشغيله يدويًا في أي وقت. لا تُستبدل التقارير المسجلة.</p>'+
  '<div class="ws-v3-data-actions"><button type="button" class="ws-v3-primary" id="wsSourceArchiveRun">⟳ سحب البيانات الآن</button>'+
  '<button type="button" id="wsSourceArchiveRefresh">تحديث قائمة النسخ</button></div>'+
@@ -606,12 +629,13 @@ function renderData(){
  (host()?.stations?.()||[]).map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('')+
  '</select></label><label>اسمها في ملف Excel<select id="wsArchiveSourceSelect"><option value="">جارٍ تحميل أسماء المحطات...</option></select></label>'+
  '<button type="button" id="wsArchiveBackfill">ربط المحطة واستعادة سجلها</button></div></div></section>':'');
- if(isSuper())void sourceArchiveLoad();
+ if(isSuper()){void sourceArchiveLoad();void loadSyncStatus();}
 }
 
 document.addEventListener('click',event=>{
  if(state.page!=='admin/data'||!isSuper())return;
  const t=event.target;
+ if(t.closest('#wsSyncRefresh')){void loadSyncStatus();return}
  if(t.closest('#wsSourceArchiveRun')){void archiveRunNow();return}
  if(t.closest('#wsSourceArchiveRefresh')){void sourceArchiveLoad();return}
  const download=t.closest('[data-ws-source-download]');

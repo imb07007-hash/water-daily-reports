@@ -4,10 +4,8 @@ on:
   # Retries are safe: importer never overwrites a station/date and refuses
   # a previously imported Excel file revision.
   schedule:
-    - cron: '0 4 * * *'   # Saudi Arabia 07:00 (UTC+3)
-    - cron: '23 4 * * *'  # 07:23 fallback; after today's 07:16 source update
-    - cron: '43 4 * * *'  # 07:43 fallback
-    - cron: '13 5 * * *'  # 08:13 final fallback
+    - cron: '7,17,27,37,47,57 4-8 * * *' # 07:07–11:57 Saudi time; skip complete days
+    - cron: '5 9 * * *' # 12:05 Saudi time: final completeness verification
   # A change to the scheduler itself performs one immediate live verification.
   # Other code pushes do not trigger an import.
   push:
@@ -44,12 +42,15 @@ jobs:
         env:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           DRY_RUN: ${{ inputs.dry_run }}
+          FINAL_CHECK: ${{ github.event.schedule == '5 9 * * *' }}
         run: |
           if [ "$DRY_RUN" = "true" ]; then
             node scripts/sync-production.cjs --dry-run
           elif [ -z "$SUPABASE_SECRET_KEY" ]; then
             echo "::warning::Missing protected Supabase credential. Source validation only; no data writes."
             node scripts/sync-production.cjs --check-source
+          elif [ "$FINAL_CHECK" = "true" ]; then
+            node scripts/sync-production.cjs --require-complete
           else
             node scripts/sync-production.cjs
           fi
