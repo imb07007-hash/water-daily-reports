@@ -1,0 +1,37 @@
+{
+  "name": "water-reports-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Water Reports offline pilot",
+  "author": "Water Reports",
+  "main": "electron.cjs",
+  "scripts": {
+    "prepareWeb": "node prepare.cjs",
+    "windows": "npm run prepareWeb && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "39.2.7",
+    "electron-builder": "26.0.12",
+    "exceljs": "4.4.0"
+  },
+  "build": {
+    "appId": "com.waterreports.pilot",
+    "productName": "Water Reports Pilot",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron.cjs",
+      "web/**/*"
+    ],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

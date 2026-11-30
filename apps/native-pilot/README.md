@@ -1,0 +1,4 @@
+# Water Reports Pilot 0.1.0
+Experimental offline production-report drafts, dashboard and local Excel import for six existing stations. This is not the full site port. Uses device-local unencrypted Web Storage; do not enter real/sensitive records. No official PTW issuance, no authentication, no cloud sync, no automatic cloud Excel download or update mechanism. JSON export is supported in Windows; Android WebView blob download requires a native export bridge before release. Android debug APK is only for testing and is not Play-ready. No paid service created. Website remains unchanged.
+
+Windows: npm install --no-audit --no-fund && npm run windows. Android: npm install --no-audit --no-fund && npm run prepareWeb, then gradle -p android assembleDebug (JDK 17+, Android SDK 36, Gradle 8.11.1). GitHub Actions artifacts are preliminary unsigned Windows and debug Android builds, not approved for production.

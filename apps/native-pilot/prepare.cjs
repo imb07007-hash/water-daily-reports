@@ -1,0 +1,1 @@
+const fs=require('node:fs');fs.copyFileSync(require.resolve('exceljs/dist/exceljs.min.js'),'web/exceljs.min.js');
