@@ -27,7 +27,7 @@
    if(!byNamedArea.has(k))byNamedArea.set(k,[]);
    byNamedArea.get(k).push(t);
   }
-  const pm=new Map(),cm=[],ss=[],unmapped=[],invalidStatus=[],invalidDate=[];
+  const pm=new Map(),extraPM=[],cm=[],ss=[],unmapped=[],invalidStatus=[],invalidDate=[];
   for(const r of rows){
    if(String(r.period_month||'').slice(0,7)!==month)continue;
    const date=extractDate(r),status=String(r.status||'');
@@ -48,21 +48,22 @@
     if(hits.length===1)target=hits[0];
     else if(!area&&(byName.get(name)||[]).length===1)target=byName.get(name)[0];
    }
-   if(!target){unmapped.push(r);continue}
+   if(!target){if(r.raw_data?.extra_pm===true&&norm(r.original_area)==='OTHER'&&String(r.original_equipment||'').trim()){extraPM.push(r);continue}unmapped.push(r);continue}
    if(!pm.has(target.row))pm.set(target.row,[]);
    pm.get(target.row).push(r);
   }
   const sorter=(a,b)=>String(a.work_date||'').localeCompare(String(b.work_date||''))||String(a.created_at||'').localeCompare(String(b.created_at||''));
   for(const arr of pm.values())arr.sort(sorter);
-  cm.sort(sorter);ss.sort(sorter);
+  cm.sort(sorter);ss.sort(sorter);extraPM.sort(sorter);
   const insertions=[];
   for(const [row,items] of pm){if(items.length>1)insertions.push({after:row,count:items.length-1,type:'PM'})}
-  if(cm.length>4)insertions.push({after:290,count:cm.length-4,type:'CM'});
+  if(extraPM.length){const existing=insertions.find(x=>x.after===284);if(existing)existing.count+=extraPM.length;else insertions.push({after:284,count:extraPM.length,type:'PM'})}
+   if(cm.length>4)insertions.push({after:290,count:cm.length-4,type:'CM'});
   if(ss.length>5)insertions.push({after:298,count:ss.length-5,type:'SS'});
   insertions.sort((a,b)=>b.after-a.after);
   const totalInserted=insertions.reduce((n,p)=>n+p.count,0);
-  return {pm,cm,ss,unmapped,invalidStatus,invalidDate,insertions,totalInserted,
-   included:[...pm.values()].reduce((n,a)=>n+a.length,0)+cm.length+ss.length};
+  return {pm,extraPM,cm,ss,unmapped,invalidStatus,invalidDate,insertions,totalInserted,
+   included:[...pm.values()].reduce((n,a)=>n+a.length,0)+extraPM.length+cm.length+ss.length};
  }
  function attrCell(ref,after,count){
   return ref.replace(/(\$?[A-Z]{1,3}\$?)(\d+)/g,(_,col,n)=>col+((Number(n)>after)?Number(n)+count:n));
@@ -223,7 +224,8 @@
   for(const [old,records] of work.pm){
    records.forEach((r,i)=>recordCells(doc,before(old)+i,r,'PM'));
   }
-  const cmExtra=Math.max(0,work.cm.length-4),ssExtra=Math.max(0,work.ss.length-5);
+  work.extraPM.forEach((r,i)=>{const row=before(284)+Math.max(1,(work.pm.get(284)||[]).length)+i;put(doc,row,'B',r.original_area);put(doc,row,'C',r.original_equipment);recordCells(doc,row,r,'PM')});
+   const cmExtra=Math.max(0,work.cm.length-4),ssExtra=Math.max(0,work.ss.length-5);
   const cmSlots=[288,289,290].map(before).concat(Array.from({length:cmExtra},(_,i)=>before(290)+i+1),[before(291)]);
   const ssSlots=[295,296,297,298].map(before).concat(Array.from({length:ssExtra},(_,i)=>before(298)+i+1),[before(299)]);
   work.cm.forEach((r,i)=>recordCells(doc,cmSlots[i],r,'CM'));
