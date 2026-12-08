@@ -42,23 +42,27 @@
  function optionsAreas(ctx,type){
   const source=type==='PM'&&ctx.template?ctx.layout:ctx.assets;
   const catalog=global.WSMaintenanceCatalog;
-  return catalog?catalog.areas(source):[...new Set(source.map(x=>String(x.area||'').trim()||'غير محددة'))];
+  const areas=catalog?catalog.areas(source):[...new Set(source.map(x=>String(x.area||'').trim()||'غير محددة'))];
+  return settings.stationId==='jizan'?[...new Set([...areas,'OTHER'])]:areas;
  }
  function optionsEquipment(ctx,type,area='',query=''){
+   const other=settings.stationId==='jizan'&&(!area||area==='OTHER');
+   const otherOptions=other?ctx.assets.filter(a=>a.area==='OTHER'&&(!query||norm(a.asset_name+' '+a.area).includes(norm(query)))).map(a=>({id:'asset:'+a.id,name:a.asset_name,area:a.area,meta:a})):[];
+   const custom=other?[{id:'manual:other',name:'OTHER — إدخال اسم معدة أخرى',area:'OTHER'}]:[];
   const catalog=global.WSMaintenanceCatalog;
   if(type==='PM'&&ctx.template){
    const source=catalog?catalog.list(ctx.layout,area,query):ctx.layout.filter(x=>!area||x.area===area);
-   return source.map(x=>({id:'row:'+x.row,name:x.unit,area:x.area||'غير محددة',meta:x}));
+   return [...source.map(x=>({id:'row:'+x.row,name:x.unit,area:x.area||'غير محددة',meta:x})),...otherOptions,...custom];
   }
   const assets=catalog?catalog.assetOptions(ctx.assets,area,query):ctx.assets.filter(x=>!area||x.area===area);
-  return assets.map(x=>({id:'asset:'+x.id,name:x.asset_name,area:x.area||'غير محددة',meta:x}));
+  return [...assets.map(x=>({id:'asset:'+x.id,name:x.asset_name,area:x.area||'غير محددة',meta:x})),...custom];
  }
  function drawEquipment(form,ctx,preferred){
   const type=form.elements.workType.value,area=form.elements.area.value||'',
    search=form.elements.equipmentSearch.value||'',
    options=optionsEquipment(ctx,type,area,search),choice=form.elements.equipment;
   const old=preferred!==undefined?preferred:choice.value;
-  const total=type==='PM'&&ctx.template?ctx.layout.length:ctx.assets.length;
+  const total=optionsEquipment(ctx,type,'','').length;
   choice.innerHTML='<option value="">اختر المعدة / UNIT</option>'+
    options.map(x=>'<option value="'+h(x.id)+'">'+h(area?x.name:x.area+' — '+x.name)+'</option>').join('');
   choice.value=options.some(x=>x.id===old)?old:'';
@@ -81,7 +85,10 @@
  }
  function updateLink(form,ctx){
   const selected=form.elements.equipment.value,box=form.querySelector('#wj-link-status');
-  if(!box)return;
+  const manual=form.elements.otherEquipment,show=selected==='manual:other';
+   if(manual){manual.closest('label').hidden=!show;manual.disabled=!show;manual.required=show}
+   if(!box)return;
+   if(show){box.textContent='AREA: OTHER · اكتب اسم المعدة كما هو في الموقع';return}
   if(!selected){box.textContent='اختر UNIT.';return}
   if(selected.startsWith('asset:')){
    const asset=ctx.assets.find(x=>'asset:'+x.id===selected);
@@ -105,7 +112,8 @@
    '<label class="mw-label">المنطقة / AREA<select class="mw-select" name="area"></select></label>'+
    '<label class="mw-label mw-col-full">بحث المعدات / UNIT SEARCH<input class="mw-input" type="search" name="equipmentSearch" placeholder="ابحث باسم المعدة أو AREA أو رقم الصف" autocomplete="off"></label>'+ 
    '<label class="mw-label mw-col-full">المعدة / UNIT<select class="mw-select" name="equipment" required></select><small id="mw-equipment-count" class="mw-inline-hint" aria-live="polite"></small></label>'+
-   '<label class="mw-label" data-cm-desc hidden>وصف عمل CM / SS<input class="mw-input" name="description" maxlength="3000" placeholder="وصف مختصر للعمل"></label>'+
+   '<label class="mw-label mw-col-full" hidden>اسم المعدة الأخرى / OTHER UNIT<input class="mw-input" name="otherEquipment" maxlength="180" disabled placeholder="اكتب اسم المعدة"></label>'+
+    '<label class="mw-label" data-cm-desc hidden>وصف عمل CM / SS<input class="mw-input" name="description" maxlength="3000" placeholder="وصف مختصر للعمل"></label>'+
    '<label class="mw-label">الحالة / STATUS<select class="mw-select" name="status">'+statuses.map(s=>'<option value="'+s+'">'+s+'</option>').join('')+'</select></label>'+
    '</div><div id="wj-link-status" class="mw-inline-hint"></div>'+ 
    '<div class="mw-daily-section-label">02 · تفاصيل التنفيذ</div><div class="mw-form-grid mw-daily-details">'+
@@ -142,7 +150,8 @@
    rebuildEquipmentChoiceOnly(form,ctx);
   }
   if(settings.choice&&form.elements.equipment.querySelector('option[value="'+CSS.escape(settings.choice)+'"]'))form.elements.equipment.value=settings.choice;
-  void renderToday(settings.day,id);
+  updateLink(form,ctx);
+   void renderToday(settings.day,id);
  }
  async function renderToday(date,id){
   const stats=ui('mw-today-summary'),list=ui('mw-today-records');if(!stats||!list)return;
@@ -178,7 +187,12 @@
   if(type==='PM'&&!['M','Q','H','Y'].includes(freq))throw Error('يجب تحديد دورية الصيانة: شهرية، ربع سنوية، نصف سنوية أو سنوية.');
   if(freq&&!['M','Q','H','Y'].includes(freq))throw Error('قيمة تكرار الصيانة غير صحيحة.');
   let asset,originalEquipment,originalArea,templateRow=null;
-  if(type==='PM'&&ctx.template){
+   if(chosen==='manual:other'&&id==='jizan'){
+    originalEquipment=form.elements.otherEquipment.value.trim();originalArea='OTHER';
+    if(!originalEquipment||originalEquipment.length>180)throw Error('أدخل اسم المعدة الأخرى.');
+    asset=ctx.assets.find(a=>a.area==='OTHER'&&norm(a.asset_name)===norm(originalEquipment))||ctx.placeholder;
+    if(!asset)throw Error('لا يوجد سجل مؤقت للمعدات غير المدرجة.');
+   }else if(type==='PM'&&ctx.template&&chosen.startsWith('row:')){
    templateRow=Number(chosen.replace('row:',''));
    const row=ctx.layout.find(x=>x.row===templateRow);if(!row)throw Error('المعدة غير موجودة في قالب الصيانة.');
    asset=ctx.links.get(templateRow)||ctx.placeholder;
@@ -186,12 +200,13 @@
    originalEquipment=row.unit;originalArea=row.area;
   }else{
    const chosenId=chosen.replace('asset:','');asset=ctx.assets.find(x=>x.id===chosenId);
+    if(type==='PM'&&ctx.template&&!(id==='jizan'&&asset?.area==='OTHER'))throw Error('المعدة غير موجودة في قالب الصيانة.');
    if(!asset)throw Error('المعدة المحددة غير موجودة.');
    originalEquipment=asset.asset_name;originalArea=asset.area;
   }
   const previous=await getRows('maintenance_records',{station_id:'eq.'+id,work_date:'eq.'+date,work_type:'eq.'+type,
    select:'id,asset_id,original_equipment,raw_data',limit:'200'});
-  const same=previous.some(x=>type==='PM'&&ctx.template?Number(x.raw_data?.template_row)===templateRow:
+  const same=previous.some(x=>type==='PM'&&ctx.template&&templateRow!==null?Number(x.raw_data?.template_row)===templateRow:
    x.asset_id===asset.id&&norm(x.original_equipment)===norm(originalEquipment));
   if(same&&!global.confirm('يوجد سجل للمعدة نفسها في التاريخ ونوع الصيانة المحددين. هل تريد إضافة عمل آخر مستقل؟'))return;
   if(form.elements.status.value==='DONE WITH COMMENT'&&!form.elements.notes.value.trim())throw Error('اكتب ملاحظة عند اختيار DONE WITH COMMENT.');
@@ -205,8 +220,8 @@
    source_file:'إدخال يومي من الموقع',source_sheet:global.WSMaintenanceExcel?.excelSheetName(date.slice(0,7))||'',
    source_row:null,source_ref:templateRow?'PM:'+templateRow:'',source_key:'SITE-DAILY:'+crypto.randomUUID(),
    original_status:form.elements.status.value,original_date:date,original_equipment:originalEquipment,original_area:originalArea,
-   import_issues:templateRow&&!ctx.links.get(templateRow)?['غير مرتبط بمعدة مؤكدة']:[],
-   raw_data:{entry_source:'site_daily',template_row:templateRow,template_version:ctx.template?.version||null},
+   import_issues:(templateRow&&!ctx.links.get(templateRow))||asset.asset_code==='UNVERIFIED_LINK'?['غير مرتبط بمعدة مؤكدة']:[],
+   raw_data:{entry_source:'site_daily',template_row:templateRow,template_version:ctx.template?.version||null,extra_pm:type==='PM'&&templateRow===null&&originalArea==='OTHER'},
    created_by:bridge().userId()};
   settings.saving=true;
   const buttons=form.querySelectorAll('button[type="submit"]'),feedback=ui('mw-daily-feedback');
@@ -218,7 +233,7 @@
    settings.choice=chosen;settings.search=form.elements.equipmentSearch.value;settings.frequency=freq;
    if(afterSave==='again'){
     form.elements.notes.value='';form.elements.materials.value='';form.elements.sparePartsCost.value='';
-    form.elements.cost.value='';form.elements.workers.value='';form.elements.hours.value='';form.elements.description.value='';
+    form.elements.cost.value='';form.elements.workers.value='';form.elements.hours.value='';form.elements.description.value='';form.elements.otherEquipment.value='';
    }
    if(feedback)feedback.innerHTML='<div class="mw-notice mw-success">تم حفظ الصيانة.</div>';
    await renderToday(date,id);
